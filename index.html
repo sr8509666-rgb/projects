@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ניהול פרויקטים</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#ffffff; --ink:#1f2a37; --muted:#6b7280; --line:#e3e6ea;
+  --brand:#1f4e78; --brand-soft:#e8f0f8; --input:#fffaeb;
+  --ok:#1e7a46; --ok-bg:#dcf3e5; --warn:#8a5a00; --warn-bg:#fff1c2;
+  --bad:#a1121f; --bad-bg:#fde0e3; --wait:#5b2c6f; --wait-bg:#efe6f5;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Assistant,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+button,input,select,textarea{font:inherit;color:inherit}
+.app{display:flex;min-height:100vh}
+aside{width:250px;background:var(--brand);color:#fff;padding:18px 14px;display:flex;flex-direction:column;gap:10px;flex-shrink:0}
+aside h1{font-size:19px;margin:0 0 6px}
+aside .proj{display:block;width:100%;text-align:right;background:transparent;border:0;color:#fff;padding:9px 10px;border-radius:8px;cursor:pointer}
+aside .proj:hover{background:rgba(255,255,255,.12)}
+aside .proj.active{background:rgba(255,255,255,.22);font-weight:700}
+aside .proj small{display:block;opacity:.75;font-size:12px}
+aside .sep{border-top:1px solid rgba(255,255,255,.25);margin:6px 0}
+aside .tools{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.btn{border:1px solid var(--line);background:#fff;padding:7px 13px;border-radius:8px;cursor:pointer}
+.btn:hover{background:#f0f2f5}
+.btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.primary:hover{background:#173c5c}
+.btn.light{background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.3)}
+.btn.light:hover{background:rgba(255,255,255,.25)}
+.btn.danger{color:var(--bad)}
+.btn.small{padding:3px 9px;font-size:13px}
+main{flex:1;padding:22px 26px;min-width:0}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.topbar h2{margin:0;font-size:24px;flex:1}
+.saved{font-size:13px;color:var(--ok);opacity:0;transition:opacity .3s}
+.saved.on{opacity:1}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin-bottom:16px}
+.tab{border:0;background:transparent;padding:9px 14px;cursor:pointer;border-radius:8px 8px 0 0;color:var(--muted);font-weight:600}
+.tab.active{background:var(--panel);color:var(--brand);box-shadow:0 -2px 0 var(--brand) inset}
+.tab.add{color:var(--brand)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.card h3{margin:0 0 12px;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:3px}
+.field input,.field select,.field textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--input)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.stat{background:var(--brand-soft);border-radius:10px;padding:12px}
+.stat b{display:block;font-size:26px;color:var(--brand)}
+.stat span{font-size:13px;color:var(--muted)}
+.stat.bad b{color:var(--bad)} .stat.warn b{color:var(--warn)}
+.progress{height:8px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:6px}
+.progress div{height:100%;background:var(--ok)}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.toolbar input,.toolbar select{padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:700px}
+th{background:var(--brand);color:#fff;font-weight:600;padding:8px;text-align:right;white-space:nowrap;position:sticky;top:0}
+th .colbtn{background:transparent;border:0;color:#fff;opacity:.7;cursor:pointer;padding:0 4px}
+th .colbtn:hover{opacity:1}
+td{border-top:1px solid var(--line);padding:3px 4px;vertical-align:top}
+td input,td select,td textarea{width:100%;border:1px solid transparent;background:transparent;padding:5px 6px;border-radius:5px}
+td input:hover,td select:hover,td textarea:hover{border-color:var(--line)}
+td input:focus,td select:focus,td textarea:focus{outline:0;border-color:var(--brand);background:var(--input)}
+td textarea{resize:vertical;min-height:32px;min-width:240px;overflow:hidden;line-height:1.4}
+td.cat input{min-width:90px}
+td input[type=text]{min-width:110px}
+td.calc{padding:8px;white-space:nowrap;color:var(--muted)}
+td.cat{background:#f4f8fc}
+tr.group td{background:var(--brand-soft);font-weight:700;color:var(--brand);padding:6px 10px}
+tfoot td{font-weight:700;padding:8px;background:#f4f6f9}
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:13px;font-weight:600}
+.b-bad{background:var(--bad-bg);color:var(--bad)} .b-warn{background:var(--warn-bg);color:var(--warn)}
+.b-ok{background:var(--ok-bg);color:var(--ok)}
+select.st-בוצע{background:var(--ok-bg);color:var(--ok)}
+select.st-בטיפול{background:var(--warn-bg);color:var(--warn)}
+select.st-ממתין{background:var(--wait-bg);color:var(--wait)}
+tr.chosen td{background:var(--ok-bg)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
+.list li:first-child{border-top:0}
+.list li .when{min-width:90px;color:var(--muted);font-size:14px}
+.list li .what{flex:1}
+.projcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.projcard{cursor:pointer}
+.projcard:hover{border-color:var(--brand)}
+.empty{color:var(--muted);text-align:center;padding:30px}
+dialog{border:0;border-radius:14px;padding:0;width:min(520px,94vw);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(15,25,40,.45)}
+dialog form{padding:20px}
+dialog h3{margin:0 0 14px}
+dialog .actions{display:flex;gap:8px;justify-content:flex-start;margin-top:16px;flex-wrap:wrap}
+dialog .field{margin-bottom:10px}
+.colrow{display:flex;gap:6px;margin-bottom:6px}
+.colrow input{flex:1}
+.hint{font-size:13px;color:var(--muted)}
+@media (max-width:800px){
+  .app{flex-direction:column}
+  aside{width:auto}
+  main{padding:16px}
+}
+@media print{
+  aside,.tabs,.toolbar,.topbar .btn,th .colbtn,.rowdel{display:none!important}
+  body{background:#fff} .tablewrap,.card{border:0}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <h1>ניהול פרויקטים</h1>
+    <button class="proj" id="homeBtn">🏠 כל הפרויקטים</button>
+    <button class="proj" id="masterBtn">📋 תבנית אב</button>
+    <div class="sep"></div>
+    <div id="projList"></div>
+    <button class="btn light" id="newProjBtn">+ פרויקט חדש</button>
+    <div class="tools">
+      <div class="sep"></div>
+      <button class="btn light small" id="exportBtn">⬇ שמירת גיבוי</button>
+      <button class="btn light small" id="importBtn">⬆ טעינת גיבוי</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </div>
+  </aside>
+  <main id="main"></main>
+</div>
+<dialog id="dlg"></dialog>
+
+<script>
+/* ===================== נתונים ===================== */
+const KEY = 'social-projects-v1';
+const STATUS = ['טרם התחיל','בטיפול','ממתין לאישור הנהלה','בוצע'];
+const TYPES = {text:'טקסט', longtext:'טקסט ארוך', number:'מספר', money:'סכום ₪', date:'תאריך', select:'רשימת בחירה', days:'ימים לפני האירוע'};
+
+const TEMPLATES = {
+  winter: {label:'מחנה חורף', tasks:[
+    ['תכנון ראשוני','פגישת פתיחה עם הרכזות וההנהלה: יעד, תאריך, תקציב, מטרות',70],
+    ['תכנון ראשוני','קביעת מספר משתתפות משוער וצוות מלווה',70],
+    ['תכנון ראשוני','קבלת סיכום ממחנה קודם: מה הצליח, מה לא, ספקים',70],
+    ['תכנון ראשוני','לברר עד איזה סכום מותר לי לאשר לבד ומה עובר להנהלה',70],
+    ['מקום ולינה','בירור 3 מקומות: זמינות בתאריך, קיבולת, כשרות, מטבח, אולם',63],
+    ['מקום ולינה','קבלת הצעות מחיר בכתב ורישום בלשונית "הצעות מחיר"',56],
+    ['מקום ולינה','הצגת השוואה להנהלה וקבלת החלטה',49],
+    ['מקום ולינה','חתימה על הסכם ותשלום מקדמה',42],
+    ['מקום ולינה','חלוקת חדרים',14],
+    ['מקום ולינה','שיחת אישור סופית עם המקום: שעת הגעה, מספר משתתפות',3],
+    ['הסעות','הצעות מחיר מ-3 חברות הסעה',42],
+    ['הסעות','אישור הנהלה וסגירת הזמנה',35],
+    ['הסעות','קביעת נקודות איסוף ושעות יציאה וחזרה',21],
+    ['הסעות','אישור סופי עם החברה + שם וטלפון של הנהג',2],
+    ['אוכל','לברר אם האוכל כלול במקום או שצריך קייטרינג',56],
+    ['אוכל','הצעות מחיר לתפריט + תעודת כשרות',42],
+    ['אוכל','איסוף רגישויות ואלרגיות מהמשתתפות',21],
+    ['אוכל','סגירת תפריט ומספר מנות סופי',10],
+    ['אוכל','כיבוד ושתייה לנסיעה',3],
+    ['תוכנית ופעילויות','בניית לו"ז מפורט עם הרכזות',42],
+    ['תוכנית ופעילויות','הזמנת מרצות / מנחות / הפעלות',35],
+    ['תוכנית ופעילויות','הכנת חוברות ודפי פעילות',14],
+    ['תוכנית ופעילויות','חלוקת תפקידים לצוות המלווה',14],
+    ['בטיחות ואישורים','בירור אישורים נדרשים (משרד החינוך, ביטוח)',56],
+    ['בטיחות ואישורים','הכנת טופס אישור הורים והצהרת בריאות',28],
+    ['בטיחות ואישורים','מלווה עם הכשרת עזרה ראשונה + תיק עזרה ראשונה',14],
+    ['בטיחות ואישורים','רשימת טלפוני חירום (צוות, מקום, נהג, מוקד רפואי)',7],
+    ['הרשמה ותקשורת','הודעה ראשונה לתלמידות ולהורים',35],
+    ['הרשמה ותקשורת','פתיחת הרשמה',35],
+    ['הרשמה ותקשורת','סגירת רשימת משתתפות',21],
+    ['הרשמה ותקשורת','מכתב פרטים סופי: ציוד, שעות, טלפונים',7],
+    ['כספים','קביעת מחיר למשתתפת (אישור הנהלה)',42],
+    ['כספים','גבייה מהמשתתפות ומעקב מי שילמה',21],
+    ['כספים','מעקב תשלומים לספקים בלשונית "תקציב"',14],
+    ['ציוד','רשימת ציוד נדרש (פעילויות, הגברה, כיבוד, עזרה ראשונה)',21],
+    ['ציוד','רכישה או השאלה של הציוד',14],
+    ['ציוד','אריזה וסימון ארגזים',2],
+    ['יום לפני ויום המחנה','טלפון אישור לכל הספקים',1],
+    ['יום לפני ויום המחנה','הדפסת רשימות משתתפות וחלוקת חדרים',1],
+    ['יום לפני ויום המחנה','בדיקת נוכחות לפי רשימה בעלייה לאוטובוס',0],
+    ['אחרי המחנה','תודה לצוות ולספקים',-3],
+    ['אחרי המחנה','תשלום יתרות לספקים',-7],
+    ['אחרי המחנה','סיכום ולקחים בלשונית "לקחים"',-7],
+  ]},
+  trip: {label:'טיול', tasks:[
+    ['תכנון ראשוני','פגישת פתיחה: יעד, תאריך, שכבה, תקציב',60],
+    ['תכנון ראשוני','בחירת מסלול ואתרים',50],
+    ['תכנון ראשוני','תיאום ואישור הטיול מול הגורמים המוסמכים',45],
+    ['הסעות','הצעות מחיר מ-3 חברות הסעה',40],
+    ['הסעות','אישור הנהלה וסגירת הזמנה',30],
+    ['הסעות','אישור סופי + שם וטלפון של הנהגים',2],
+    ['אתרים','בירור שעות פתיחה, מחירים והזמנה מראש',40],
+    ['אתרים','הזמנת כניסות ומדריכים',25],
+    ['אוכל','תכנון ארוחות וכיבוד',14],
+    ['בטיחות','מלווים ואבטחה לפי ההנחיות',30],
+    ['בטיחות','טופס אישור הורים',21],
+    ['בטיחות','מלווה עם עזרה ראשונה + תיק',14],
+    ['בטיחות','רשימת טלפוני חירום',5],
+    ['הרשמה ותקשורת','הודעה לתלמידות ולהורים',30],
+    ['כספים','גבייה ומעקב תשלומים',14],
+    ['הרשמה ותקשורת','רשימות משתתפות לפי אוטובוסים',5],
+    ['יום הטיול','טלפון אישור לכל הספקים',1],
+    ['יום הטיול','בדיקת נוכחות בעלייה לאוטובוס',0],
+    ['אחרי הטיול','תשלום יתרות לספקים',-7],
+    ['אחרי הטיול','סיכום ולקחים',-7],
+  ]},
+  kallah: {label:'הכנסת כלה', tasks:[
+    ['תכנון ראשוני','פגישה עם הרכזות וההנהלה: מתכונת, תקציב',30],
+    ['תכנון ראשוני','תיאום תאריך',30],
+    ['מקום','הזמנת אולם / כיתה וציוד',21],
+    ['תוכנית','בניית תוכנית: שירים, קטעים, ריקודים',21],
+    ['תוכנית','חזרות',10],
+    ['תוכנית','הגברה',10],
+    ['מתנה','איסוף כסף ובחירת מתנה',14],
+    ['מתנה','הכנת ברכה / אלבום',7],
+    ['הזמנות','הודעה לתלמידות ולצוות',14],
+    ['כיבוד','הזמנת כיבוד',10],
+    ['קישוט','תכנון קישוט ורכישה',7],
+    ['יום האירוע','טלפון אישור לספקים',1],
+    ['יום האירוע','סידור האולם',0],
+    ['אחרי האירוע','תודה לצוות ולתלמידות',-2],
+    ['אחרי האירוע','סיכום ולקחים',-3],
+  ]},
+  blank: {label:'ריק (רק לשוניות)', tasks:[]}
+};
+
+const uid = () => Math.random().toString(36).slice(2,10);
+const col = (id,label,type,options) => ({id,label,type,...(options?{options}:{})});
+
+function defaultTabs(tasks){
+  return [
+    {id:uid(), name:'מטלות', kind:'tasks', columns:[
+      col('cat','תחום','text'), col('task','מטלה','longtext'), col('days','ימים לפני','days'),
+      col('owner','אחראית','text'), col('status','סטטוס','select',STATUS), col('notes','הערות','longtext')],
+      rows: tasks.map(([cat,task,days]) => ({id:uid(),cat,task,days,owner:'',status:'טרם התחיל',notes:''}))},
+    {id:uid(), name:'הצעות מחיר', kind:'quotes', columns:[
+      col('cat','תחום','text'), col('supplier','ספק','text'), col('contact','איש קשר','text'), col('phone','טלפון','text'),
+      col('price','מחיר','money'), col('includes','מה כלול','longtext'), col('valid','תוקף ההצעה','date'),
+      col('chosen','נבחר?','select',['','כן','לא']), col('notes','הערות','longtext')], rows:[]},
+    {id:uid(), name:'אנשי קשר', columns:[
+      col('name','שם','text'), col('role','תפקיד / תחום','text'), col('phone','טלפון','text'),
+      col('email','מייל','text'), col('notes','הערות','longtext')], rows:[]},
+    {id:uid(), name:'החלטות הנהלה', columns:[
+      col('date','תאריך','date'), col('topic','נושא','text'), col('options','אפשרויות שהוצגו','longtext'),
+      col('rec','ההמלצה שלי','longtext'), col('decision','ההחלטה','longtext'), col('by','מי אישרה','text'),
+      col('next','מה עושים בעקבות זה','longtext')], rows:[]},
+    {id:uid(), name:'תקציב', kind:'budget', columns:[
+      col('item','סעיף','text'), col('planned','תקציב מתוכנן','money'), col('cost','עלות בפועל','money'),
+      col('paid','שולם','money'), col('notes','הערות','longtext')],
+      rows:['לינה','הסעות','אוכל','פעילויות','ציוד','ביטוח ואישורים','שונות'].map(item=>({id:uid(),item}))},
+    {id:uid(), name:'לקחים', columns:[
+      col('topic','נושא','text'), col('good','מה הצליח','longtext'), col('improve','מה לשפר','longtext'),
+      col('suppliers','ספקים מומלצים / לא','longtext')], rows:[]},
+  ];
+}
+
+let state = load();
+function load(){
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.projects) return s; } catch(e){}
+  return {projects:[], current:null, tab:'overview'};
+}
+let saveTimer;
+function save(){
+  if (state.current === 'master') syncAll();
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ alert('השמירה נכשלה: ' + e.message); return; }
+  const el = document.getElementById('savedMsg');
+  if (el){ el.classList.add('on'); clearTimeout(saveTimer); saveTimer = setTimeout(()=>el.classList.remove('on'),1200); }
+}
+
+/* ===================== עזרים ===================== */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = s => document.querySelector(s);
+const proj = () => state.current === 'master' ? state.master : state.projects.find(p => p.id === state.current);
+const clone = o => JSON.parse(JSON.stringify(o));
+function parseDate(s){ if(!s) return null; const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); }
+function today(){ const t = new Date(); return new Date(t.getFullYear(),t.getMonth(),t.getDate()); }
+function fmtDate(d){ return d ? d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric'}) : ''; }
+const money = n => (Number(n)||0).toLocaleString('he-IL') + ' ₪';
+function dueOf(p,row){
+  const ev = parseDate(p.date);
+  if (!ev || row.days === '' || row.days == null || isNaN(row.days)) return null;
+  const d = new Date(ev); d.setDate(d.getDate() - Number(row.days)); return d;
+}
+function alertOf(p,row,statusCol){
+  if (statusCol && row[statusCol] === 'בוצע') return {cls:'b-ok', txt:'✓ בוצע', key:'done'};
+  const d = dueOf(p,row); if (!d) return null;
+  const diff = Math.round((d - today())/86400000);
+  if (diff < 0) return {cls:'b-bad', txt:'באיחור', key:'late'};
+  if (diff <= 7) return {cls:'b-warn', txt:'השבוע', key:'week'};
+  return null;
+}
+function tasksTab(p){ return p.tabs.find(t => t.kind === 'tasks') || p.tabs.find(t => t.columns.some(c => c.type === 'days')); }
+function statusColOf(tab){ const c = tab.columns.find(c => c.type==='select' && c.options && c.options.includes('בוצע')); return c && c.id; }
+function textColOf(tab){ const c = tab.columns.find(c => c.type==='longtext') || tab.columns.find(c => c.type==='text'); return c && c.id; }
+
+function projStats(p){
+  const t = tasksTab(p); const s = {total:0,done:0,late:0,week:0,wait:0,upcoming:[]};
+  if (!t) return s;
+  const sc = statusColOf(t), tc = textColOf(t);
+  for (const r of t.rows){
+    if (!r[tc]) continue;
+    s.total++;
+    if (sc && r[sc]==='בוצע'){ s.done++; continue; }
+    if (sc && r[sc]==='ממתין לאישור הנהלה') s.wait++;
+    const a = alertOf(p,r,sc);
+    if (a && a.key==='late') s.late++;
+    if (a && a.key==='week') s.week++;
+    const d = dueOf(p,r);
+    s.upcoming.push({row:r, due:d, alert:a, text:r[tc], owner:r.owner});
+  }
+  s.upcoming.sort((a,b) => (a.due||Infinity) - (b.due||Infinity));
+  s.pct = s.total ? Math.round(s.done/s.total*100) : 0;
+  return s;
+}
+
+
+/* ===================== תבנית אב וסנכרון ===================== */
+function cloneForNew(tabs){
+  const out = clone(tabs);
+  out.forEach(t => {
+    t.id = uid(); delete t.src; delete t._base;
+    const sc = statusColOf(t);
+    t.columns.forEach(c => { delete c.src; delete c._base; });
+    t.rows.forEach(r => { r.id = uid(); delete r.src; delete r._base; if (sc) r[sc] = STATUS[0];
+      ['paid','cost','chosen'].forEach(k => { if (k in r) r[k] = ''; }); });
+    if (t.name === 'החלטות הנהלה' || t.kind === 'quotes') t.rows = [];
+  });
+  return out;
+}
+// העמודה המזהה של שורה: העמודה עם הכי הרבה ערכים שונים
+function keyColOf(tab){
+  let best = null, n = -1;
+  tab.columns.filter(c => c.type === 'text' || c.type === 'longtext').forEach(c => {
+    const k = new Set(tab.rows.map(r => r[c.id]).filter(Boolean)).size;
+    if (k > n){ n = k; best = c.id; }
+  });
+  return best;
+}
+function syncAll(){ if (!state.master) return; state.projects.forEach(p => { if (p.linked) syncProject(p); }); }
+function syncProject(p){
+  const M = state.master, tomb = p.tomb || [];
+  M.tabs.forEach((mt, mi) => {
+    if (tomb.includes(mt.id)) return;
+    let t = p.tabs.find(x => x.src === mt.id);
+    if (!t){
+      t = {id:uid(), src:mt.id, name:mt.name, _base:mt.name, columns:[], rows:[]};
+      if (mt.kind) t.kind = mt.kind;
+      const prev = mi > 0 ? p.tabs.findIndex(x => x.src === M.tabs[mi-1].id) : -1;
+      p.tabs.splice(prev >= 0 ? prev + 1 : p.tabs.length, 0, t);
+    } else {
+      if (t.name === t._base) t.name = mt.name;
+      t._base = mt.name;
+    }
+    const map = {};
+    mt.columns.forEach(mc => {
+      if (tomb.includes(mc.id)) return;
+      let c = t.columns.find(x => x.src === mc.id);
+      if (!c){
+        c = clone(mc); c.src = mc.id; c._base = mc.label;
+        if (t.columns.some(x => x.id === c.id)) c.id = uid();
+        t.columns.push(c);
+      } else {
+        if (c.label === c._base) c.label = mc.label;
+        c._base = mc.label;
+        if (mc.options){ c.options = c.options || []; mc.options.forEach(o => { if (!c.options.includes(o)) c.options.push(o); }); }
+      }
+      map[mc.id] = c.id;
+    });
+    const msc = statusColOf(mt), psc = statusColOf(t);
+    let lastIdx = -1;
+    mt.rows.forEach(mr => {
+      if (tomb.includes(mr.id)) return;
+      let idx = t.rows.findIndex(x => x.src === mr.id), r;
+      if (idx < 0){
+        r = {id:uid(), src:mr.id, _base:{}};
+        if (psc) r[psc] = STATUS[0];
+        idx = lastIdx >= 0 ? lastIdx + 1 : t.rows.length;
+        t.rows.splice(idx, 0, r);
+      } else r = t.rows[idx];
+      r._base = r._base || {};
+      mt.columns.forEach(mc => {
+        if (mc.id === msc || !map[mc.id]) return;
+        const pc = map[mc.id], mv = mr[mc.id] ?? '';
+        // מעדכנים רק אם התא בפרויקט לא שונה ידנית מאז הסנכרון האחרון
+        if (String(r[pc] ?? '') === String(r._base[mc.id] ?? '')) r[pc] = mv;
+        r._base[mc.id] = mv;
+      });
+      lastIdx = idx;
+    });
+  });
+}
+// קישור פרויקט קיים: מזהה לשוניות לפי שם, עמודות לפי כותרת ושורות לפי הטקסט שלהן
+function linkProject(p){
+  const M = state.master;
+  M.tabs.forEach(mt => {
+    const t = p.tabs.find(x => x.src === mt.id) || p.tabs.find(x => !x.src && x.name === mt.name);
+    if (!t) return;
+    t.src = mt.id; if (t._base === undefined) t._base = mt.name;
+    mt.columns.forEach(mc => {
+      if (t.columns.some(x => x.src === mc.id)) return;
+      const c = t.columns.find(x => !x.src && x.label === mc.label);
+      if (c){ c.src = mc.id; c._base = mc.label; }
+    });
+    const key = keyColOf(mt); const pc = key && t.columns.find(c => c.src === key);
+    if (!pc) return;
+    mt.rows.forEach(mr => {
+      if (!mr[key] || t.rows.some(x => x.src === mr.id)) return;
+      const r = t.rows.find(x => !x.src && x[pc.id] === mr[key]);
+      if (!r) return;
+      r.src = mr.id; r._base = {};
+      mt.columns.forEach(mc => { r._base[mc.id] = mr[mc.id] ?? ''; });
+    });
+  });
+  p.linked = true; syncProject(p);
+}
+function masterDelete(id, label){
+  const linked = state.projects.filter(p => p.linked);
+  if (!linked.length) return;
+  if (confirm(`למחוק את ${label} גם מ-${linked.length} הפרויקטים המקושרים?\n\nאישור = למחוק גם מהפרויקטים\nביטול = למחוק רק מהתבנית`)){
+    linked.forEach(p => {
+      p.tabs = p.tabs.filter(t => t.src !== id);
+      p.tabs.forEach(t => { t.columns = t.columns.filter(c => c.src !== id); t.rows = t.rows.filter(r => r.src !== id); });
+    });
+  }
+}
+function tombstone(p, src){ if (src && !p.isMaster) (p.tomb = p.tomb || []).push(src); }
+
+function createMasterDialog(){
+  const copyOpts = state.projects.map(p => `<option value="copy:${p.id}">העתקה מהפרויקט: ${esc(p.name)}</option>`).join('');
+  dialog(`<h3>יצירת תבנית אב</h3>
+    <p class="hint">תבנית האב היא פרויקט "ראשי". כל מה שתוסיפי בה (מטלה, לשונית, עמודה) יתווסף אוטומטית לכל הפרויקטים המקושרים. מה ששינית ידנית בפרויקט מסוים לא יידרס.</p>
+    <div class="field"><label>להתחיל מ...</label><select name="src">
+      <option value="blank">רק הלשוניות הבסיסיות, בלי מטלות (מומלץ)</option>
+      ${Object.entries(TEMPLATES).filter(([k]) => k !== 'blank').map(([k,t]) => `<option value="${k}">תבנית: ${t.label}</option>`).join('')}
+      ${copyOpts}</select>
+      <div class="hint">שימי לב: מה שיש בתבנית מההתחלה יתווסף לכל הפרויקטים המקושרים. לכן עדיף להתחיל ריק ולהוסיף רק מטלות שמתאימות לכל האירועים.</div></div>
+    ${state.projects.length ? `<label><input type="checkbox" name="link" checked> לקשר את כל ${state.projects.length} הפרויקטים הקיימים</label>` : ''}`,
+  (f) => {
+    const v = f.src.value;
+    const tabs = v.startsWith('copy:') ? cloneForNew(state.projects.find(p => p.id === v.slice(5)).tabs) : defaultTabs(TEMPLATES[v].tasks);
+    state.master = {id:'master', name:'תבנית אב', isMaster:true, tabs};
+    if (f.link && f.link.checked) state.projects.forEach(linkProject);
+    state.current = 'master'; state.tab = 'overview';
+  });
+}
+
+function renderMasterOverview(){
+  const linked = state.projects.filter(p => p.linked);
+  $('#view').innerHTML = `
+    <div class="card"><h3>איך זה עובד</h3>
+      <ul style="margin:0;padding-inline-start:20px;line-height:1.8">
+        <li>כל מטלה, שורה, לשונית או עמודה שתוסיפי כאן מתווספת אוטומטית לכל הפרויקטים המקושרים.</li>
+        <li>שינוי טקסט כאן מתעדכן בפרויקטים, אלא אם כבר שינית את אותו תא בפרויקט עצמו. מה ששינית בפרויקט לא יידרס.</li>
+        <li>הסטטוס של כל מטלה נשאר נפרד בכל פרויקט.</li>
+        <li>כשמוחקים משהו מהתבנית, תופיע שאלה אם למחוק אותו גם מהפרויקטים.</li>
+        <li>מה שמוחקים בתוך פרויקט מסוים לא יחזור אליו מהתבנית.</li>
+        <li>בפרויקט חדש אפשר לבחור "תבנית האב", והוא ייווצר כבר מקושר.</li>
+      </ul></div>
+    <div class="card"><h3>פרויקטים מקושרים (${linked.length} מתוך ${state.projects.length})</h3>
+      ${state.projects.length ? `<ul class="list">${state.projects.map(p => `
+        <li><label><input type="checkbox" data-link="${p.id}" ${p.linked?'checked':''}> ${esc(p.name)}</label></li>`).join('')}</ul>
+        <p class="hint">הורדת הסימון מנתקת את הפרויקט: מה שכבר יש בו נשאר, אבל תוספות חדשות מהתבנית לא יגיעו אליו.</p>`
+        : '<div class="empty">אין עדיין פרויקטים</div>'}
+    </div>`;
+}
+
+/* ===================== תצוגה ===================== */
+function render(){
+  const a = document.activeElement;
+  const key = a && a.dataset && a.dataset.row ? [a.dataset.row, a.dataset.col] : null;
+  renderSidebar();
+  const scroll = window.scrollY;
+  const p = proj();
+  if (!p) renderHome(); else renderProject(p);
+  document.querySelectorAll('td textarea').forEach(autosize);
+  if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
+  window.scrollTo(0, scroll);
+}
+function autosize(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+const later = () => setTimeout(render, 0);
+
+function renderSidebar(){
+  $('#homeBtn').classList.toggle('active', !state.current);
+  $('#masterBtn').classList.toggle('active', state.current === 'master');
+  $('#projList').innerHTML = state.projects.map(p => `
+    <button class="proj ${p.id===state.current?'active':''}" data-proj="${p.id}">
+      ${esc(p.name)}<small>${p.date ? fmtDate(parseDate(p.date)) : 'ללא תאריך'}</small>
+    </button>`).join('');
+}
+
+function renderHome(){
+  const all = [];
+  state.projects.forEach(p => projStats(p).upcoming.filter(u => u.alert).forEach(u => all.push({...u, p})));
+  all.sort((a,b) => (a.due||Infinity) - (b.due||Infinity));
+  $('#main').innerHTML = `
+    <div class="topbar"><h2>כל הפרויקטים</h2><span class="saved" id="savedMsg">✓ נשמר</span></div>
+    ${state.projects.length ? `
+    <div class="projcards">${state.projects.map(p => { const s = projStats(p); return `
+      <div class="card projcard" data-proj="${p.id}">
+        <h3>${esc(p.name)}</h3>
+        <div class="hint">${p.date ? fmtDate(parseDate(p.date)) : 'ללא תאריך'} · ${s.done}/${s.total} מטלות</div>
+        <div class="progress"><div style="width:${s.pct}%"></div></div>
+        <div style="margin-top:8px">
+          ${s.late ? `<span class="badge b-bad">${s.late} באיחור</span> ` : ''}
+          ${s.week ? `<span class="badge b-warn">${s.week} השבוע</span>` : ''}
+        </div>
+      </div>`;}).join('')}</div>
+    <div class="card"><h3>לטיפול עכשיו – מכל הפרויקטים</h3>
+      ${all.length ? `<ul class="list">${all.map(u => `
+        <li><span class="when">${fmtDate(u.due)}</span><span class="badge ${u.alert.cls}">${u.alert.txt}</span>
+        <span class="what">${esc(u.text)}</span><span class="hint">${esc(u.p.name)}</span></li>`).join('')}</ul>`
+        : '<div class="empty">אין מטלות באיחור או לשבוע הקרוב 👍</div>'}
+    </div>` : `
+    <div class="card empty">
+      <p>עדיין אין פרויקטים.</p>
+      <button class="btn primary" data-act="newProject">+ יצירת פרויקט ראשון</button>
+    </div>`}`;
+}
+
+function renderProject(p){
+  const tab = state.tab === 'overview' ? null : p.tabs.find(t => t.id === state.tab);
+  if (!tab) state.tab = 'overview';
+  $('#main').innerHTML = `
+    <div class="topbar">
+      <h2>${p.isMaster ? '📋 ' : ''}${esc(p.name)}</h2>
+      <span class="saved" id="savedMsg">✓ נשמר</span>
+      <button class="btn small" data-act="exportCsv" ${tab?'':'hidden'}>ייצוא לאקסל (CSV)</button>
+      <button class="btn small" onclick="window.print()">הדפסה</button>
+      <button class="btn small" data-act="projMenu">⋮ פעולות על הפרויקט</button>
+    </div>
+    <div class="tabs">
+      <button class="tab ${!tab?'active':''}" data-tab="overview">סקירה</button>
+      ${p.tabs.map(t => `<button class="tab ${tab&&tab.id===t.id?'active':''}" data-tab="${t.id}">${esc(t.name)}</button>`).join('')}
+      <button class="tab add" data-act="newTab">+ לשונית</button>
+    </div>
+    ${p.isMaster ? `<p class="card" style="background:var(--warn-bg);border-color:#f0d78a;padding:10px 14px">📋 את עורכת את <b>תבנית האב</b>. כל תוספת כאן תגיע ל-${state.projects.filter(x => x.linked).length} פרויקטים מקושרים.</p>` : ''}
+    <div id="view"></div>`;
+  if (!tab) (p.isMaster ? renderMasterOverview() : renderOverview(p)); else renderTable(p, tab);
+}
+
+function renderOverview(p){
+  const s = projStats(p);
+  const b = p.tabs.find(t => t.kind === 'budget');
+  const sum = (k) => b ? b.rows.reduce((a,r) => a + (Number(r[k])||0), 0) : 0;
+  const income = (Number(p.participants)||0) * (Number(p.price)||0);
+  const f = (key,label,type='text') => `<div class="field"><label>${label}</label>
+      <input type="${type}" data-pfield="${key}" value="${esc(p[key])}"></div>`;
+  $('#view').innerHTML = `
+    <div class="card"><h3>פרטי הפרויקט</h3>
+      <div class="grid">
+        ${f('name','שם הפרויקט')}${f('date','תאריך האירוע','date')}${f('place','מקום')}
+        ${f('participants','מספר משתתפות','number')}${f('price','מחיר למשתתפת (₪)','number')}${f('budget','תקציב מאושר (₪)','number')}
+        ${f('manager','אחראית מטעם ההנהלה')}${f('team','רכזות')}
+      </div>
+      <div class="field" style="margin-top:12px"><label>הערות כלליות</label>
+        <textarea rows="2" data-pfield="notes">${esc(p.notes)}</textarea></div>
+      ${state.master ? `<label style="display:block;margin-top:10px"><input type="checkbox" data-link="${p.id}" ${p.linked?'checked':''}> מקושר לתבנית האב (תוספות מהתבנית יגיעו לפרויקט הזה)</label>` : ''}
+      ${!p.date ? '<p class="hint">💡 כדאי למלא תאריך: לפיו מחושבים תאריכי היעד של כל המטלות.</p>' : ''}
+    </div>
+    <div class="card"><h3>מצב המטלות</h3>
+      <div class="stats">
+        <div class="stat"><b>${s.pct}%</b><span>בוצע (${s.done} מתוך ${s.total})</span></div>
+        <div class="stat bad"><b>${s.late}</b><span>באיחור</span></div>
+        <div class="stat warn"><b>${s.week}</b><span>לטיפול השבוע</span></div>
+        <div class="stat"><b>${s.wait}</b><span>ממתין לאישור הנהלה</span></div>
+      </div>
+      <div class="progress"><div style="width:${s.pct}%"></div></div>
+    </div>
+    ${b ? `<div class="card"><h3>תקציב</h3><div class="stats">
+      <div class="stat"><b>${money(p.budget)}</b><span>תקציב מאושר</span></div>
+      <div class="stat"><b>${money(income)}</b><span>הכנסה צפויה מהמשתתפות</span></div>
+      <div class="stat"><b>${money(sum('cost'))}</b><span>עלות בפועל</span></div>
+      <div class="stat"><b>${money(sum('paid'))}</b><span>שולם</span></div>
+      <div class="stat ${(Number(p.budget)||0)-sum('cost')<0?'bad':''}"><b>${money((Number(p.budget)||0)-sum('cost'))}</b><span>נשאר מהתקציב</span></div>
+    </div></div>` : ''}
+    <div class="card"><h3>המטלות הבאות</h3>
+      ${s.upcoming.length ? `<ul class="list">${s.upcoming.slice(0,12).map(u => `
+        <li><span class="when">${fmtDate(u.due)}</span>
+        ${u.alert ? `<span class="badge ${u.alert.cls}">${u.alert.txt}</span>` : ''}
+        <span class="what">${esc(u.text)}</span><span class="hint">${esc(u.owner||'')}</span></li>`).join('')}</ul>`
+        : '<div class="empty">אין מטלות פתוחות</div>'}
+    </div>`;
+}
+
+let filter = {q:'', status:'', hideDone:false};
+function renderTable(p, tab){
+  const daysCol = tab.columns.find(c => c.type==='days');
+  const sc = statusColOf(tab);
+  const showDue = daysCol && !p.isMaster;
+  const moneyCols = tab.columns.filter(c => c.type==='money');
+  const isBudget = tab.kind==='budget' && tab.columns.some(c=>c.id==='cost') && tab.columns.some(c=>c.id==='paid');
+  const chosenCol = tab.columns.find(c => c.id==='chosen');
+  const catCol = tab.columns.find(c => c.id==='cat');
+
+  let rows = tab.rows.slice();
+  if (filter.q) rows = rows.filter(r => tab.columns.some(c => String(r[c.id]??'').includes(filter.q)));
+  if (sc && filter.status) rows = rows.filter(r => r[sc] === filter.status);
+  if (sc && filter.hideDone) rows = rows.filter(r => r[sc] !== 'בוצע');
+  if (daysCol && state.sortDue) rows.sort((a,b) => (Number(b[daysCol.id])||0) - (Number(a[daysCol.id])||0));
+
+  const cell = (c, r) => {
+    const v = r[c.id] ?? '';
+    const a = `data-row="${r.id}" data-col="${c.id}"`;
+    switch (c.type){
+      case 'longtext': return `<textarea rows="1" ${a}>${esc(v)}</textarea>`;
+      case 'number': case 'money': case 'days': return `<input type="number" ${a} value="${esc(v)}" style="min-width:80px">`;
+      case 'date': return `<input type="date" ${a} value="${esc(v)}">`;
+      case 'select': {
+        const cls = c.id===sc && v ? 'st-' + String(v).split(' ')[0] : '';
+        return `<select ${a} class="${cls}">${(c.options||[]).map(o => `<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+      }
+      default: return `<input type="text" ${a} value="${esc(v)}">`;
+    }
+  };
+
+  let lastCat = null;
+  const body = rows.map(r => {
+    let pre = '';
+    if (catCol && !filter.q && !state.sortDue && r.cat && r.cat !== lastCat){
+      lastCat = r.cat;
+      pre = `<tr class="group"><td colspan="99">${esc(r.cat)}</td></tr>`;
+    }
+    const al = daysCol ? alertOf(p, r, sc) : null;
+    return pre + `<tr class="${chosenCol && r.chosen==='כן' ? 'chosen' : ''}">
+      ${tab.columns.map(c => `<td class="${c.id==='cat'?'cat':''}">${cell(c,r)}</td>`).join('')}
+      ${showDue ? `<td class="calc">${fmtDate(dueOf(p,r))}</td><td class="calc">${al ? `<span class="badge ${al.cls}">${al.txt}</span>` : ''}</td>` : ''}
+      ${isBudget ? `<td class="calc">${money((Number(r.cost)||0)-(Number(r.paid)||0))}</td>` : ''}
+      <td class="rowdel"><button class="btn small danger" data-delrow="${r.id}" title="מחיקת שורה">🗑</button></td>
+    </tr>`;
+  }).join('');
+
+  const foot = moneyCols.length ? `<tfoot><tr>${tab.columns.map((c,i) => `<td>${
+      c.type==='money' ? money(tab.rows.reduce((a,r)=>a+(Number(r[c.id])||0),0)) : (i===0?'סה"כ':'')}</td>`).join('')}
+      ${showDue ? '<td></td><td></td>' : ''}
+      ${isBudget ? `<td>${money(tab.rows.reduce((a,r)=>a+(Number(r.cost)||0)-(Number(r.paid)||0),0))}</td>` : ''}<td></td></tr></tfoot>` : '';
+
+  $('#view').innerHTML = `
+    <div class="toolbar">
+      <button class="btn primary" data-act="addRow">+ שורה חדשה</button>
+      <input type="search" placeholder="חיפוש..." id="fq" value="${esc(filter.q)}">
+      ${sc ? `<select id="fstatus"><option value="">כל הסטטוסים</option>${STATUS.map(s=>`<option ${s===filter.status?'selected':''}>${s}</option>`).join('')}</select>
+        <label><input type="checkbox" id="fhide" ${filter.hideDone?'checked':''}> הסתרת מה שבוצע</label>` : ''}
+      ${daysCol ? `<label><input type="checkbox" id="fsort" ${state.sortDue?'checked':''}> מיון לפי תאריך יעד</label>` : ''}
+      <span style="flex:1"></span>
+      <button class="btn small" data-act="addCol">+ עמודה</button>
+      <button class="btn small" data-act="tabMenu">⋮ פעולות על הלשונית</button>
+    </div>
+    ${showDue && !p.date ? '<p class="hint">💡 כדי לראות תאריכי יעד, יש למלא את תאריך האירוע בלשונית "סקירה".</p>' : ''}
+    <div class="tablewrap"><table>
+      <thead><tr>
+        ${tab.columns.map(c => `<th>${esc(c.label)} <button class="colbtn" data-colmenu="${c.id}" title="עריכת עמודה">✎</button></th>`).join('')}
+        ${showDue ? '<th>תאריך יעד</th><th>התראה</th>' : ''}
+        ${isBudget ? '<th>יתרה לתשלום</th>' : ''}
+        <th></th>
+      </tr></thead>
+      <tbody>${body || `<tr><td colspan="99" class="empty">אין שורות עדיין. לחצי על "+ שורה חדשה".</td></tr>`}</tbody>
+      ${foot}
+    </table></div>`;
+}
+
+/* ===================== חלונות ===================== */
+function dialog(html, onOk){
+  const d = $('#dlg');
+  d.innerHTML = `<form method="dialog">${html}
+    <div class="actions"><button class="btn primary" value="ok">אישור</button><button class="btn" value="cancel" formnovalidate>ביטול</button></div></form>`;
+  const form = d.querySelector('form');
+  form.onsubmit = (e) => {
+    if (e.submitter && e.submitter.value === 'cancel') return;
+    const r = onOk(form);
+    if (r === false) e.preventDefault(); else { save(); render(); }
+  };
+  d.showModal();
+  const first = d.querySelector('input,select'); if (first) first.focus();
+  return form;
+}
+
+function newProjectDialog(){
+  const copyOpts = state.projects.map(p => `<option value="copy:${p.id}">העתקה מ: ${esc(p.name)}</option>`).join('');
+  dialog(`<h3>פרויקט חדש</h3>
+    <div class="field"><label>שם הפרויקט</label><input name="name" required placeholder="לדוגמה: מחנה חורף תשפ״ז"></div>
+    <div class="field"><label>תאריך האירוע</label><input name="date" type="date"></div>
+    <div class="field"><label>להתחיל מ...</label><select name="tpl">
+      ${state.master ? '<option value="master" selected>📋 תבנית האב (מקושר, יתעדכן אוטומטית)</option>' : ''}
+      ${Object.entries(TEMPLATES).map(([k,t]) => `<option value="${k}">תבנית: ${t.label}</option>`).join('')}
+      ${copyOpts}</select>
+      <div class="hint">העתקה מפרויקט קיים לוקחת את הלשוניות, המטלות, אנשי הקשר והלקחים, ומאפסת סטטוסים ותשלומים.</div></div>`,
+  (f) => {
+    const name = f.name.value.trim(); if (!name) return false;
+    const tpl = f.tpl.value;
+    if (tpl === 'master'){
+      const p = {id:uid(), name, date:f.date.value, tabs:[], linked:true};
+      syncProject(p); state.projects.push(p); state.current = p.id; state.tab = 'overview'; return;
+    }
+    const tabs = tpl.startsWith('copy:') ? cloneForNew(state.projects.find(p => p.id === tpl.slice(5)).tabs) : defaultTabs(TEMPLATES[tpl].tasks);
+    const p = {id:uid(), name, date:f.date.value, tabs};
+    state.projects.push(p); state.current = p.id; state.tab = 'overview';
+  });
+}
+
+function colRowHtml(label='', type='text', options=''){
+  return `<div class="colrow">
+    <input name="clabel" placeholder="שם העמודה" value="${esc(label)}">
+    <select name="ctype">${Object.entries(TYPES).map(([k,v]) => `<option value="${k}" ${k===type?'selected':''}>${v}</option>`).join('')}</select>
+    <input name="copts" placeholder="אפשרויות (לרשימת בחירה), מופרדות בפסיק" value="${esc(options)}">
+  </div>`;
+}
+
+function newTabDialog(){
+  const p = proj();
+  const form = dialog(`<h3>לשונית חדשה</h3>
+    <div class="field"><label>שם הלשונית</label><input name="name" required placeholder="לדוגמה: רשימת ציוד"></div>
+    <div class="field"><label>עמודות</label><div id="cols">${colRowHtml('פריט')}${colRowHtml('כמות','number')}${colRowHtml('אחראית')}${colRowHtml('סטטוס','select',STATUS.join(','))}</div>
+      <button type="button" class="btn small" id="addColRow">+ עוד עמודה</button>
+      <div class="hint">עמודה מסוג "ימים לפני האירוע" מוסיפה לבד תאריך יעד והתראות. בעמודה מסוג "רשימת בחירה" כותבים את האפשרויות מופרדות בפסיק.</div></div>`,
+  (f) => {
+    const name = f.name.value.trim(); if (!name) return false;
+    const labels = [...f.querySelectorAll('[name=clabel]')], types = [...f.querySelectorAll('[name=ctype]')], opts = [...f.querySelectorAll('[name=copts]')];
+    const columns = labels.map((l,i) => ({id:uid(), label:l.value.trim(), type:types[i].value,
+      ...(types[i].value==='select' ? {options:['', ...opts[i].value.split(',').map(s=>s.trim()).filter(Boolean)]} : {})}))
+      .filter(c => c.label);
+    if (!columns.length){ alert('צריך לפחות עמודה אחת'); return false; }
+    const t = {id:uid(), name, columns, rows:[]};
+    p.tabs.push(t); state.tab = t.id;
+  });
+  form.querySelector('#addColRow').onclick = () => form.querySelector('#cols').insertAdjacentHTML('beforeend', colRowHtml());
+}
+
+function addColDialog(){
+  const tab = proj().tabs.find(t => t.id === state.tab);
+  dialog(`<h3>עמודה חדשה ב"${esc(tab.name)}"</h3>${colRowHtml()}`, (f) => {
+    const label = f.clabel.value.trim(); if (!label) return false;
+    const type = f.ctype.value;
+    tab.columns.push({id:uid(), label, type, ...(type==='select' ? {options:['', ...f.copts.value.split(',').map(s=>s.trim()).filter(Boolean)]} : {})});
+  });
+}
+
+function colMenu(colId){
+  const tab = proj().tabs.find(t => t.id === state.tab);
+  const c = tab.columns.find(c => c.id === colId);
+  const i = tab.columns.indexOf(c);
+  dialog(`<h3>עריכת עמודה</h3>
+    <div class="field"><label>שם</label><input name="label" value="${esc(c.label)}"></div>
+    ${c.type==='select' ? `<div class="field"><label>אפשרויות (מופרדות בפסיק)</label><input name="opts" value="${esc((c.options||[]).filter(Boolean).join(','))}"></div>` : ''}
+    <div class="field"><label>מיקום</label><select name="move">
+      <option value="0">להשאיר</option><option value="-1" ${i===0?'disabled':''}>להזיז ימינה</option>
+      <option value="1" ${i===tab.columns.length-1?'disabled':''}>להזיז שמאלה</option></select></div>
+    <label><input type="checkbox" name="del"> מחיקת העמודה וכל הנתונים שבה</label>`,
+  (f) => {
+    if (f.del.checked){
+      if (!confirm('למחוק את העמודה "' + c.label + '"?')) return false;
+      tab.columns.splice(i,1);
+      if (proj().isMaster) masterDelete(c.id, 'העמודה "' + c.label + '"'); else tombstone(proj(), c.src);
+      return;
+    }
+    c.label = f.label.value.trim() || c.label;
+    if (f.opts){
+      const opts = f.opts.value.split(',').map(s=>s.trim()).filter(Boolean);
+      c.options = c.options && c.options.includes('בוצע') && c.options[0] !== '' ? opts : ['', ...opts];
+    }
+    const m = Number(f.move.value);
+    if (m){ tab.columns.splice(i,1); tab.columns.splice(i+m,0,c); }
+  });
+}
+
+function tabMenu(){
+  const p = proj(); const tab = p.tabs.find(t => t.id === state.tab); const i = p.tabs.indexOf(tab);
+  dialog(`<h3>פעולות על הלשונית</h3>
+    <div class="field"><label>שם הלשונית</label><input name="name" value="${esc(tab.name)}"></div>
+    <div class="field"><label>מיקום</label><select name="move">
+      <option value="0">להשאיר</option><option value="-1" ${i===0?'disabled':''}>להזיז ימינה</option>
+      <option value="1" ${i===p.tabs.length-1?'disabled':''}>להזיז שמאלה</option></select></div>
+    <label><input type="checkbox" name="dup"> לשכפל את הלשונית</label><br>
+    <label><input type="checkbox" name="del"> מחיקת הלשונית</label>`,
+  (f) => {
+    if (f.del.checked){
+      if (!confirm('למחוק את הלשונית "' + tab.name + '" וכל מה שבה?')) return false;
+      p.tabs.splice(i,1); state.tab = 'overview';
+      if (p.isMaster) masterDelete(tab.id, 'הלשונית "' + tab.name + '"'); else tombstone(p, tab.src);
+      return;
+    }
+    tab.name = f.name.value.trim() || tab.name;
+    if (f.dup.checked){
+      const copy = JSON.parse(JSON.stringify(tab)); copy.id = uid(); copy.name += ' (עותק)'; delete copy.kind;
+      delete copy.src; delete copy._base;
+      copy.columns.forEach(c => { delete c.src; delete c._base; });
+      copy.rows.forEach(r => { r.id = uid(); delete r.src; delete r._base; }); p.tabs.splice(i+1,0,copy);
+    }
+    const m = Number(f.move.value);
+    if (m){ p.tabs.splice(i,1); p.tabs.splice(i+m,0,tab); }
+  });
+}
+
+function projMenu(){
+  const p = proj();
+  if (p.isMaster){
+    dialog(`<h3>תבנית האב</h3>
+      <label><input type="checkbox" name="del"> מחיקת תבנית האב (הפרויקטים נשארים כמו שהם, רק מתנתקים)</label>`,
+    (f) => {
+      if (!f.del.checked) return;
+      if (!confirm('למחוק את תבנית האב?')) return false;
+      state.master = null; state.projects.forEach(x => x.linked = false); state.current = null;
+    });
+    return;
+  }
+  dialog(`<h3>פעולות על "${esc(p.name)}"</h3>
+    <p class="hint">את השם והתאריך משנים בלשונית "סקירה".</p>
+    <label><input type="checkbox" name="dup"> לשכפל את הפרויקט</label><br>
+    <label><input type="checkbox" name="del"> מחיקת הפרויקט לגמרי</label>`,
+  (f) => {
+    if (f.del.checked){
+      if (!confirm('למחוק את "' + p.name + '"? אי אפשר לבטל.')) return false;
+      state.projects = state.projects.filter(x => x !== p); state.current = null; return;
+    }
+    if (f.dup.checked){
+      const c = JSON.parse(JSON.stringify(p)); c.id = uid(); c.name += ' (עותק)';
+      state.projects.push(c); state.current = c.id; state.tab = 'overview';
+    }
+  });
+}
+
+/* ===================== ייצוא וגיבוי ===================== */
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function exportCsv(){
+  const p = proj(); const tab = p.tabs.find(t => t.id === state.tab);
+  const daysCol = tab.columns.find(c => c.type==='days');
+  const q = v => '"' + String(v ?? '').replace(/"/g,'""') + '"';
+  const head = tab.columns.map(c => c.label).concat(daysCol ? ['תאריך יעד'] : []);
+  const lines = tab.rows.map(r => tab.columns.map(c => r[c.id]).concat(daysCol ? [fmtDate(dueOf(p,r))] : []).map(q).join(','));
+  download(`${p.name} - ${tab.name}.csv`, '﻿' + [head.map(q).join(','), ...lines].join('\r\n'), 'text/csv;charset=utf-8');
+}
+function exportJson(){
+  const d = new Date().toISOString().slice(0,10);
+  download(`גיבוי פרויקטים ${d}.json`, JSON.stringify(state, null, 1), 'application/json');
+}
+function importJson(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if (!data.projects) throw new Error('הקובץ אינו גיבוי תקין');
+      const replace = confirm('לחצי "אישור" כדי להחליף את כל הנתונים בגיבוי.\nלחצי "ביטול" כדי להוסיף את הפרויקטים מהגיבוי לקיימים.');
+      if (replace) state = data;
+      else data.projects.forEach(p => { if (state.projects.some(x => x.id === p.id)) p.id = uid(); p.linked = false; state.projects.push(p); });
+      save(); render();
+    } catch(e){ alert('לא הצלחתי לטעון: ' + e.message); }
+  };
+  r.readAsText(file);
+}
+
+/* ===================== אירועים ===================== */
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
+  if (!t) return;
+  if (t.id === 'homeBtn'){ state.current = null; save(); render(); return; }
+  if (t.id === 'masterBtn'){
+    if (!state.master){ createMasterDialog(); return; }
+    state.current = 'master'; state.tab = 'overview'; filter = {q:'',status:'',hideDone:false}; save(); render(); return;
+  }
+  if (t.id === 'newProjBtn'){ newProjectDialog(); return; }
+  if (t.id === 'exportBtn'){ exportJson(); return; }
+  if (t.id === 'importBtn'){ $('#importFile').click(); return; }
+  if (t.dataset.proj){ state.current = t.dataset.proj; state.tab = 'overview'; filter = {q:'',status:'',hideDone:false}; save(); render(); return; }
+  if (t.dataset.tab){ state.tab = t.dataset.tab; filter = {q:'',status:'',hideDone:false}; save(); render(); return; }
+  if (t.dataset.colmenu){ colMenu(t.dataset.colmenu); return; }
+  if (t.dataset.delrow){
+    const p = proj(), tab = p.tabs.find(x => x.id === state.tab), row = tab.rows.find(r => r.id === t.dataset.delrow);
+    if (!confirm('למחוק את השורה?')) return;
+    tab.rows = tab.rows.filter(r => r !== row);
+    if (p.isMaster) masterDelete(row.id, 'השורה'); else tombstone(p, row.src);
+    save(); render(); return;
+  }
+  const act = t.dataset.act;
+  if (act === 'newProject') newProjectDialog();
+  if (act === 'newTab') newTabDialog();
+  if (act === 'addCol') addColDialog();
+  if (act === 'tabMenu') tabMenu();
+  if (act === 'projMenu') projMenu();
+  if (act === 'exportCsv') exportCsv();
+  if (act === 'addRow'){
+    const tab = proj().tabs.find(x => x.id === state.tab);
+    const row = {id:uid()}; const sc = statusColOf(tab); if (sc) row[sc] = STATUS[0];
+    tab.rows.push(row); filter = {q:'',status:'',hideDone:false}; save(); render();
+    const inputs = document.querySelectorAll(`[data-row="${row.id}"]`); if (inputs[0]) inputs[0].focus();
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.pfield){ proj()[el.dataset.pfield] = el.value; save(); if (el.dataset.pfield==='name') renderSidebar(); return; }
+  if (el.tagName === 'TEXTAREA' && el.dataset.row) autosize(el);
+  if (el.dataset.row){
+    const row = proj().tabs.find(t => t.id === state.tab).rows.find(r => r.id === el.dataset.row);
+    row[el.dataset.col] = el.value; save();
+  }
+  if (el.id === 'fq'){ filter.q = el.value; render(); const f = $('#fq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+});
+
+document.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el.dataset.pfield === 'date' || el.dataset.pfield === 'participants' || el.dataset.pfield === 'price' || el.dataset.pfield === 'budget'){ later(); return; }
+  if (el.dataset.row && (el.tagName === 'SELECT' || el.type === 'number' || el.type === 'date')) { later(); return; }
+  if (el.dataset.link){
+    const p = state.projects.find(x => x.id === el.dataset.link);
+    if (el.checked) linkProject(p); else p.linked = false;
+    save(); render(); return;
+  }
+  if (el.id === 'fstatus'){ filter.status = el.value; render(); }
+  if (el.id === 'fhide'){ filter.hideDone = el.checked; render(); }
+  if (el.id === 'fsort'){ state.sortDue = el.checked; save(); render(); }
+  if (el.id === 'importFile' && el.files[0]){ importJson(el.files[0]); el.value = ''; }
+});
+
+render();
+</script>
+</body>
+</html>
