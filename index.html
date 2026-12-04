@@ -97,6 +97,26 @@ dialog .field{margin-bottom:10px}
 .colrow{display:flex;gap:6px;margin-bottom:6px}
 .colrow input{flex:1}
 .hint{font-size:13px;color:var(--muted)}
+.hd{font-size:12px;color:var(--muted);padding:0 6px}
+aside option{color:#1f2a37}
+.calwrap{overflow-x:auto}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(110px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:780px}
+.cal .head{background:var(--brand);color:#fff;text-align:center;padding:7px;font-weight:600}
+.day{background:#fff;min-height:112px;padding:5px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.day.other{background:#f7f8fa}
+.day.other .dnum{opacity:.45}
+.day.sat{background:#f6f2e7}
+.day.today{box-shadow:inset 0 0 0 2px var(--brand)}
+.dnum{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
+.dnum b{color:var(--brand)} .dnum span{font-size:12px;color:var(--muted)}
+.hol{font-size:12px;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:1px 5px;font-weight:600}
+.ev{color:#fff;font-size:12px;border-radius:4px;padding:2px 5px;cursor:pointer;font-weight:700}
+.ct{font-size:12px;background:var(--brand-soft);border-inline-start:3px solid;border-radius:3px;padding:2px 5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct:hover,.ev:hover{filter:brightness(.93)}
+.ct.late{background:var(--bad-bg);color:var(--bad)}
+.ct.done{text-decoration:line-through;opacity:.55}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:4px;vertical-align:middle}
 @media (max-width:800px){
   .app{flex-direction:column}
   aside{width:auto}
@@ -113,12 +133,18 @@ dialog .field{margin-bottom:10px}
   <aside>
     <h1>ניהול פרויקטים</h1>
     <button class="proj" id="homeBtn">🏠 כל הפרויקטים</button>
+    <button class="proj" id="calBtn">📅 לוח שנה</button>
     <button class="proj" id="masterBtn">📋 תבנית אב</button>
     <div class="sep"></div>
     <div id="projList"></div>
     <button class="btn light" id="newProjBtn">+ פרויקט חדש</button>
     <div class="tools">
       <div class="sep"></div>
+      <select id="dateMode" class="btn light small">
+        <option value="both">תאריכים: עברי + לועזי</option>
+        <option value="heb">תאריכים: עברי בלבד</option>
+        <option value="greg">תאריכים: לועזי בלבד</option>
+      </select>
       <button class="btn light small" id="exportBtn">⬇ שמירת גיבוי</button>
       <button class="btn light small" id="importBtn">⬆ טעינת גיבוי</button>
       <input type="file" id="importFile" accept=".json" hidden>
@@ -272,12 +298,76 @@ const proj = () => state.current === 'master' ? state.master : state.projects.fi
 const clone = o => JSON.parse(JSON.stringify(o));
 function parseDate(s){ if(!s) return null; const [y,m,d] = s.split('-').map(Number); return new Date(y,m-1,d); }
 function today(){ const t = new Date(); return new Date(t.getFullYear(),t.getMonth(),t.getDate()); }
-function fmtDate(d){ return d ? d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric'}) : ''; }
+function gregDate(d){ return d ? d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit',year:'numeric'}) : ''; }
+function fmtDate(d){
+  if (!d) return '';
+  const m = state.dateMode || 'both';
+  if (m === 'greg') return gregDate(d);
+  if (m === 'heb') return hebDate(d);
+  return hebDate(d) + ' (' + d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit'}) + ')';
+}
+/* ---- תאריך עברי ---- */
+const HEB_FMT = new Intl.DateTimeFormat('he-u-ca-hebrew',{day:'numeric',month:'long',year:'numeric'});
+const HEB_MONTHS = ['תשרי','חשוון','כסלו','טבת','שבט','אדר','אדר א׳','אדר ב׳','ניסן','אייר','סיוון','תמוז','אב','אלול'];
+function gem(n){
+  const ones=['','א','ב','ג','ד','ה','ו','ז','ח','ט'], tens=['','י','כ','ל','מ','נ','ס','ע','פ','צ'],
+        hund=['','ק','ר','ש','ת','תק','תר','תש','תת','תתק'];
+  let s = hund[Math.floor(n/100)]; n %= 100;
+  if (n === 15) s += 'טו'; else if (n === 16) s += 'טז'; else s += tens[Math.floor(n/10)] + ones[n%10];
+  return s.length > 1 ? s.slice(0,-1) + '״' + s.slice(-1) : s + '׳';
+}
+const hebCache = new Map();
+function hebParts(d){
+  const k = d.getFullYear()*10000 + d.getMonth()*100 + d.getDate();
+  if (hebCache.has(k)) return hebCache.get(k);
+  const p = HEB_FMT.formatToParts(d), g = t => (p.find(x => x.type === t) || {}).value;
+  const r = {day:+g('day'), month:g('month'), year:+g('year')};
+  hebCache.set(k, r); return r;
+}
+function hebDate(d, withYear = true){
+  if (!d) return '';
+  const h = hebParts(d);
+  return gem(h.day) + ' ' + h.month + (withYear ? ' ' + gem(h.year % 1000) : '');
+}
+function holidayOf(d){
+  const h = hebParts(d), M = h.month, D = h.day;
+  if (M === 'תשרי'){
+    if (D <= 2) return 'ראש השנה'; if (D === 10) return 'יום כיפור'; if (D === 15) return 'סוכות';
+    if (D >= 16 && D <= 20) return 'חול המועד סוכות'; if (D === 21) return 'הושענא רבה'; if (D === 22) return 'שמחת תורה';
+  }
+  if (M === 'שבט' && D === 15) return 'ט״ו בשבט';
+  if ((M === 'אדר' || M === 'אדר ב׳') && D === 14) return 'פורים';
+  if ((M === 'אדר' || M === 'אדר ב׳') && D === 15) return 'שושן פורים';
+  if (M === 'ניסן'){ if (D === 15) return 'פסח'; if (D >= 16 && D <= 20) return 'חול המועד פסח'; if (D === 21) return 'שביעי של פסח'; }
+  if (M === 'אייר' && D === 18) return 'ל״ג בעומר';
+  if (M === 'סיוון' && D === 6) return 'שבועות';
+  if (M === 'אב' && D === 9 && d.getDay() !== 6) return 'תשעה באב';
+  if (M === 'אב' && D === 10 && d.getDay() === 0) return 'תשעה באב (נדחה)';
+  for (let k = 0; k < 8; k++){
+    const x = new Date(d); x.setDate(x.getDate() - k);
+    const p = hebParts(x); if (p.month === 'כסלו' && p.day === 25) return 'חנוכה – נר ' + (k + 1);
+  }
+  return '';
+}
+function isoDate(d){ return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function hebToGreg(day, month, year){
+  const find = (m) => {
+    const s = new Date(year - 3761, 7, 20);
+    for (let i = 0; i < 400; i++){
+      const d = new Date(s); d.setDate(s.getDate() + i);
+      const h = hebParts(d); if (h.year === year && h.month === m && h.day === day) return d;
+    }
+    return null;
+  };
+  return find(month) || (month === 'אדר' ? find('אדר ב׳') : (month.startsWith('אדר') ? find('אדר') : null));
+}
 const money = n => (Number(n)||0).toLocaleString('he-IL') + ' ₪';
 function dueOf(p,row){
   const ev = parseDate(p.date);
   if (!ev || row.days === '' || row.days == null || isNaN(row.days)) return null;
-  const d = new Date(ev); d.setDate(d.getDate() - Number(row.days)); return d;
+  const d = new Date(ev); d.setDate(d.getDate() - Number(row.days));
+  if (d.getDay() === 6 && Number(row.days) !== 0) d.setDate(d.getDate() - 1); // מטלה שנופלת בשבת עוברת ליום שישי
+  return d;
 }
 function alertOf(p,row,statusCol){
   if (statusCol && row[statusCol] === 'בוצע') return {cls:'b-ok', txt:'✓ בוצע', key:'done'};
@@ -462,6 +552,82 @@ function renderMasterOverview(){
     </div>`;
 }
 
+
+/* ===================== לוח שנה ===================== */
+function hebPickDialog(onPick, initial){
+  const h = hebParts(initial || today());
+  const years = [h.year - 1, h.year, h.year + 1, h.year + 2];
+  dialog(`<h3>בחירת תאריך עברי</h3>
+    <div class="grid" style="grid-template-columns:1fr 1.4fr 1fr">
+      <div class="field"><label>יום</label><select name="d">${Array.from({length:30},(_,i)=>i+1).map(n => `<option value="${n}" ${n===h.day?'selected':''}>${gem(n)}</option>`).join('')}</select></div>
+      <div class="field"><label>חודש</label><select name="m">${HEB_MONTHS.map(m => `<option ${m===h.month?'selected':''}>${m}</option>`).join('')}</select></div>
+      <div class="field"><label>שנה</label><select name="y">${years.map(y => `<option value="${y}" ${y===h.year?'selected':''}>${gem(y % 1000)}</option>`).join('')}</select></div>
+    </div>
+    <p class="hint">בשנה מעוברת יש אדר א׳ ואדר ב׳; בשנה רגילה יש רק אדר.</p>`,
+  (f) => {
+    const d = hebToGreg(+f.d.value, f.m.value, +f.y.value);
+    if (!d){ alert('התאריך הזה לא קיים בשנה שנבחרה (למשל ל׳ בחודש של 29 יום).'); return false; }
+    onPick(isoDate(d));
+  });
+}
+
+const PCOLORS = ['#1f4e78','#2e7d5b','#8a4fa3','#b5651d','#2b7a9b','#a33b5c','#5a6b1e'];
+let cal = null;
+function renderCalendar(){
+  if (!cal){ const t = today(); cal = {y:t.getFullYear(), m:t.getMonth(), proj:''}; }
+  const first = new Date(cal.y, cal.m, 1), last = new Date(cal.y, cal.m + 1, 0);
+  const start = new Date(first); start.setDate(1 - first.getDay());
+  const weeks = Math.ceil((first.getDay() + last.getDate()) / 7);
+  const items = {}, add = (d, it) => { const k = isoDate(d); (items[k] = items[k] || []).push(it); };
+  state.projects.filter(p => !cal.proj || p.id === cal.proj).forEach(p => {
+    const color = PCOLORS[state.projects.indexOf(p) % PCOLORS.length];
+    if (p.date) add(parseDate(p.date), {type:'event', p, color});
+    const t = tasksTab(p); if (!t) return;
+    const sc = statusColOf(t), tc = textColOf(t);
+    t.rows.forEach(r => {
+      if (!r[tc]) return; const d = dueOf(p, r); if (!d) return;
+      const done = sc && r[sc] === 'בוצע';
+      add(d, {type:'task', p, t, color, text:r[tc], done, late: !done && d < today()});
+    });
+  });
+  const h1 = hebParts(first), h2 = hebParts(last);
+  const hebTitle = (h1.month === h2.month ? h1.month : h1.month + ' – ' + h2.month) + ' ' + gem(h2.year % 1000);
+  const tday = isoDate(today());
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++){
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const h = hebParts(d), hol = holidayOf(d), its = items[isoDate(d)] || [];
+    cells += `<div class="day ${d.getMonth()!==cal.m?'other':''} ${d.getDay()===6?'sat':''} ${isoDate(d)===tday?'today':''}">
+      <div class="dnum"><b>${gem(h.day)}${h.day===1 ? ' ' + h.month : ''}</b><span>${d.getDate()}${d.getDate()===1 ? '/' + (d.getMonth()+1) : ''}</span></div>
+      ${d.getDay()===6 ? '<div class="hint" style="font-size:11px">שבת קודש</div>' : ''}
+      ${hol ? `<div class="hol">${hol}</div>` : ''}
+      ${its.map(it => it.type === 'event'
+        ? `<div class="ev" style="background:${it.color}" data-goto="${it.p.id}" title="תאריך האירוע">🎉 ${esc(it.p.name)}</div>`
+        : `<div class="ct ${it.done?'done':''} ${it.late?'late':''}" style="border-inline-start-color:${it.color}" data-goto="${it.p.id}" data-gtab="${it.t.id}" title="${esc(it.p.name)}: ${esc(it.text)}">${esc(it.text)}</div>`).join('')}
+    </div>`;
+  }
+  $('#main').innerHTML = `
+    <div class="topbar"><h2>לוח שנה</h2><span class="hint">היום: ${hebDate(today())}</span><span class="saved" id="savedMsg">✓ נשמר</span></div>
+    <div class="toolbar">
+      <button class="btn" data-cal="-1">→ הקודם</button>
+      <button class="btn" data-cal="0">היום</button>
+      <button class="btn" data-cal="1">הבא ←</button>
+      <h3 style="margin:0 10px;font-size:18px">${hebTitle} <span class="hint" style="font-weight:400">· ${first.toLocaleDateString('he-IL',{month:'long',year:'numeric'})}</span></h3>
+      <span style="flex:1"></span>
+      <select id="calProj"><option value="">כל הפרויקטים</option>${state.projects.map(p => `<option value="${p.id}" ${p.id===cal.proj?'selected':''}>${esc(p.name)}</option>`).join('')}</select>
+    </div>
+    <div class="calwrap"><div class="cal">
+      ${['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'].map(x => `<div class="head">${x}</div>`).join('')}
+      ${cells}
+    </div></div>
+    <div class="legend">
+      ${state.projects.filter(p => !cal.proj || p.id === cal.proj).map(p => `<span><i style="background:${PCOLORS[state.projects.indexOf(p) % PCOLORS.length]}"></i>${esc(p.name)}</span>`).join('')}
+      <span><i style="background:var(--bad-bg);border:1px solid var(--bad)"></i>באיחור</span>
+      <span style="text-decoration:line-through">בוצע</span>
+      <span>לחיצה על מטלה פותחת אותה בפרויקט</span>
+    </div>`;
+}
+
 /* ===================== תצוגה ===================== */
 function render(){
   const a = document.activeElement;
@@ -469,7 +635,8 @@ function render(){
   renderSidebar();
   const scroll = window.scrollY;
   const p = proj();
-  if (!p) renderHome(); else renderProject(p);
+  if (state.current === 'calendar') renderCalendar(); else if (!p) renderHome(); else renderProject(p);
+  $('#dateMode').value = state.dateMode || 'both';
   document.querySelectorAll('td textarea').forEach(autosize);
   if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
   window.scrollTo(0, scroll);
@@ -480,6 +647,7 @@ const later = () => setTimeout(render, 0);
 function renderSidebar(){
   $('#homeBtn').classList.toggle('active', !state.current);
   $('#masterBtn').classList.toggle('active', state.current === 'master');
+  $('#calBtn').classList.toggle('active', state.current === 'calendar');
   $('#projList').innerHTML = state.projects.map(p => `
     <button class="proj ${p.id===state.current?'active':''}" data-proj="${p.id}">
       ${esc(p.name)}<small>${p.date ? fmtDate(parseDate(p.date)) : 'ללא תאריך'}</small>
@@ -491,7 +659,7 @@ function renderHome(){
   state.projects.forEach(p => projStats(p).upcoming.filter(u => u.alert).forEach(u => all.push({...u, p})));
   all.sort((a,b) => (a.due||Infinity) - (b.due||Infinity));
   $('#main').innerHTML = `
-    <div class="topbar"><h2>כל הפרויקטים</h2><span class="saved" id="savedMsg">✓ נשמר</span></div>
+    <div class="topbar"><h2>כל הפרויקטים</h2><span class="hint">היום: ${hebDate(today())}</span><span class="saved" id="savedMsg">✓ נשמר</span></div>
     ${state.projects.length ? `
     <div class="projcards">${state.projects.map(p => { const s = projStats(p); return `
       <div class="card projcard" data-proj="${p.id}">
@@ -546,7 +714,11 @@ function renderOverview(p){
   $('#view').innerHTML = `
     <div class="card"><h3>פרטי הפרויקט</h3>
       <div class="grid">
-        ${f('name','שם הפרויקט')}${f('date','תאריך האירוע','date')}${f('place','מקום')}
+        ${f('name','שם הפרויקט')}
+        <div class="field"><label>תאריך האירוע</label><input type="date" data-pfield="date" value="${esc(p.date)}">
+          <div class="hint" style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:4px">
+            <b style="color:var(--brand)">${p.date ? hebDate(parseDate(p.date)) : ''}</b>
+            <button type="button" class="btn small" data-act="hebPickProj">📅 לפי תאריך עברי</button></div></div>${f('place','מקום')}
         ${f('participants','מספר משתתפות','number')}${f('price','מחיר למשתתפת (₪)','number')}${f('budget','תקציב מאושר (₪)','number')}
         ${f('manager','אחראית מטעם ההנהלה')}${f('team','רכזות')}
       </div>
@@ -602,7 +774,7 @@ function renderTable(p, tab){
     switch (c.type){
       case 'longtext': return `<textarea rows="1" ${a}>${esc(v)}</textarea>`;
       case 'number': case 'money': case 'days': return `<input type="number" ${a} value="${esc(v)}" style="min-width:80px">`;
-      case 'date': return `<input type="date" ${a} value="${esc(v)}">`;
+      case 'date': return `<input type="date" ${a} value="${esc(v)}"><div class="hd">${v ? hebDate(parseDate(v)) : ''}</div>`;
       case 'select': {
         const cls = c.id===sc && v ? 'st-' + String(v).split(' ')[0] : '';
         return `<select ${a} class="${cls}">${(c.options||[]).map(o => `<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
@@ -676,7 +848,8 @@ function newProjectDialog(){
   const copyOpts = state.projects.map(p => `<option value="copy:${p.id}">העתקה מ: ${esc(p.name)}</option>`).join('');
   dialog(`<h3>פרויקט חדש</h3>
     <div class="field"><label>שם הפרויקט</label><input name="name" required placeholder="לדוגמה: מחנה חורף תשפ״ז"></div>
-    <div class="field"><label>תאריך האירוע</label><input name="date" type="date"></div>
+    <div class="field"><label>תאריך האירוע</label><input name="date" type="date">
+      <div class="hint">אפשר לבחור גם לפי תאריך עברי, בלשונית "סקירה" של הפרויקט.</div></div>
     <div class="field"><label>להתחיל מ...</label><select name="tpl">
       ${state.master ? '<option value="master" selected>📋 תבנית האב (מקושר, יתעדכן אוטומטית)</option>' : ''}
       ${Object.entries(TEMPLATES).map(([k,t]) => `<option value="${k}">תבנית: ${t.label}</option>`).join('')}
@@ -851,9 +1024,18 @@ function importJson(file){
 
 /* ===================== אירועים ===================== */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
+  const t = e.target.closest('[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
   if (!t) return;
   if (t.id === 'homeBtn'){ state.current = null; save(); render(); return; }
+  if (t.id === 'calBtn'){ state.current = 'calendar'; save(); render(); return; }
+  if (t.dataset.cal !== undefined){
+    const n = +t.dataset.cal, x = n === 0 ? today() : new Date(cal.y, cal.m + n, 1);
+    cal.y = x.getFullYear(); cal.m = x.getMonth(); render(); return;
+  }
+  if (t.dataset.goto){
+    state.current = t.dataset.goto; state.tab = t.dataset.gtab || 'overview';
+    filter = {q:'',status:'',hideDone:false}; save(); render(); window.scrollTo(0,0); return;
+  }
   if (t.id === 'masterBtn'){
     if (!state.master){ createMasterDialog(); return; }
     state.current = 'master'; state.tab = 'overview'; filter = {q:'',status:'',hideDone:false}; save(); render(); return;
@@ -878,6 +1060,7 @@ document.addEventListener('click', (e) => {
   if (act === 'tabMenu') tabMenu();
   if (act === 'projMenu') projMenu();
   if (act === 'exportCsv') exportCsv();
+  if (act === 'hebPickProj'){ const p = proj(); hebPickDialog(iso => { p.date = iso; }, parseDate(p.date)); }
   if (act === 'addRow'){
     const tab = proj().tabs.find(x => x.id === state.tab);
     const row = {id:uid()}; const sc = statusColOf(tab); if (sc) row[sc] = STATUS[0];
@@ -906,6 +1089,8 @@ document.addEventListener('change', (e) => {
     if (el.checked) linkProject(p); else p.linked = false;
     save(); render(); return;
   }
+  if (el.id === 'calProj'){ cal.proj = el.value; render(); return; }
+  if (el.id === 'dateMode'){ state.dateMode = el.value; save(); render(); return; }
   if (el.id === 'fstatus'){ filter.status = el.value; render(); }
   if (el.id === 'fhide'){ filter.hideDone = el.checked; render(); }
   if (el.id === 'fsort'){ state.sortDue = el.checked; save(); render(); }
