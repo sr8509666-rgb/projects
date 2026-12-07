@@ -179,6 +179,7 @@ body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dash
     <button class="btn light" id="newProjBtn">+ פרויקט חדש</button>
     <div class="tools">
       <div class="sep"></div>
+      <button class="btn light small" id="cloudBtn">☁ סנכרון בין מכשירים: כבוי</button>
       <select id="dateMode" class="btn light small">
         <option value="both">תאריכים: עברי + לועזי</option>
         <option value="heb">תאריכים: עברי בלבד</option>
@@ -338,6 +339,7 @@ let saveTimer;
 function save(){
   if (state.current === 'master') syncAll();
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){ alert('השמירה נכשלה: ' + e.message); return; }
+  pushCloud();
   const el = document.getElementById('savedMsg');
   if (el){ el.classList.add('on'); clearTimeout(saveTimer); saveTimer = setTimeout(()=>el.classList.remove('on'),1200); }
 }
@@ -1609,6 +1611,89 @@ if (EDITOR){
   $('#goMaster').onclick = () => { if (!state.master) createMasterDialog(); else { state.current = 'master'; state.tab = 'overview'; save(); render(); } };
   if (state.master) state.current = 'master';
 }
+
+/* ===================== סנכרון בין מכשירים (Supabase) ===================== */
+const CLOUD_KEY = 'sp-cloud-cfg', clientId = uid();
+const cloud = {on:false, sb:null, timer:null, poll:null, status:'כבוי', lastT:0};
+const getCfg = () => { try { return JSON.parse(localStorage.getItem(CLOUD_KEY)); } catch(e){ return null; } };
+function setCloudStatus(t){ cloud.status = t; const b = $('#cloudBtn'); if (b) b.textContent = '☁ סנכרון בין מכשירים: ' + t; }
+function loadScript(src){ return new Promise((res, rej) => { const x = document.createElement('script'); x.src = src; x.onload = res; x.onerror = () => rej(new Error('לא הצלחתי לטעון ' + src)); document.head.appendChild(x); }); }
+async function ensureSb(){
+  if (window.supabase && supabase.createClient) return;
+  await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+}
+function sharedState(){ const c = {...state}; delete c.current; delete c.tab; delete c.dateMode; return JSON.stringify(c); }
+function applyRemote(json){
+  try {
+    const keep = {current:state.current, tab:state.tab, dateMode:state.dateMode};
+    state = Object.assign(JSON.parse(json), keep); migrate();
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(_){}
+    render();
+  } catch(e){ setCloudStatus('שגיאה בקבלת נתונים'); }
+}
+async function fetchRemote(){
+  const r = await cloud.sb.from('app_state').select('json,t,by').eq('id','main').maybeSingle();
+  if (r.error) throw r.error; return r.data;
+}
+async function uploadNow(){
+  const t = Date.now();
+  const r = await cloud.sb.from('app_state').upsert({id:'main', json:sharedState(), t, by:clientId});
+  if (r.error) throw r.error; cloud.lastT = t;
+}
+function pushCloud(){
+  if (!cloud.on) return;
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(async () => {
+    cloud.timer = null;
+    try { await uploadNow(); setCloudStatus('מחובר ✓'); } catch(e){ setCloudStatus('שגיאת שמירה: ' + e.message); }
+  }, 700);
+}
+async function pollCloud(){
+  if (!cloud.on || cloud.timer || $('#dlg').open) return;
+  try {
+    const r = await fetchRemote();
+    if (r && r.json && r.by !== clientId && r.t > cloud.lastT && r.json !== sharedState()){ cloud.lastT = r.t; applyRemote(r.json); }
+  } catch(e){}
+}
+async function cloudConnect(cfg, email, pass, interactive){
+  setCloudStatus('מתחבר...');
+  await ensureSb();
+  cloud.sb = cloud.sb || supabase.createClient(cfg.url, cfg.key);
+  if (email){ const r = await cloud.sb.auth.signInWithPassword({email, password:pass}); if (r.error) throw r.error; }
+  else { const r = await cloud.sb.auth.getSession(); if (!r.data.session) throw new Error('צריך להתחבר מחדש'); }
+  const v = await fetchRemote();
+  const hasLocal = state.projects.length || state.contacts.length || state.weekly.tasks.length;
+  const useCloud = v && v.json && !(hasLocal && interactive && !confirm('כבר יש נתונים בענן.\n\nאישור = לטעון את נתוני הענן (מה שבמכשיר הזה יוחלף).\nביטול = להעלות את מה שבמכשיר הזה ולדרוס את הענן.'));
+  if (useCloud){ applyRemote(v.json); cloud.lastT = v.t; } else await uploadNow();
+  cloud.on = true;
+  clearInterval(cloud.poll); cloud.poll = setInterval(pollCloud, 15000);
+  setCloudStatus('מחובר ✓');
+}
+window.addEventListener('focus', pollCloud);
+function cloudDialog(){
+  const c = getCfg() || {};
+  dialog(`<h3>☁ סנכרון בין מכשירים</h3>
+    ${cloud.on ? `<p class="badge b-ok">מחובר ✓ – הנתונים מסתנכרנים אוטומטית (כל כמה שניות)</p>
+      <label><input type="checkbox" name="off"> ניתוק הסנכרון במכשיר הזה (הנתונים נשארים כאן)</label>` : `
+    <div class="field"><label>Project URL</label><input name="url" dir="ltr" placeholder="https://xxxx.supabase.co" value="${esc(c.url || '')}"></div>
+    <div class="field"><label>מפתח (anon / publishable key)</label><textarea name="key" rows="3" dir="ltr">${esc(c.key || '')}</textarea></div>
+    <div class="field"><label>מייל</label><input name="em" type="email" dir="ltr" value="${esc(c.email || '')}"></div>
+    <div class="field"><label>סיסמה</label><input name="pw" type="password" dir="ltr"></div>
+    <p class="hint">את ההגדרות, המשתמש והסיסמה יוצרים פעם אחת ב-Supabase. ההוראות בקובץ README.md.</p>`}`,
+  (f) => {
+    if (cloud.on){
+      if (f.off.checked){ clearInterval(cloud.poll); cloud.on = false; try { localStorage.removeItem(CLOUD_KEY); cloud.sb.auth.signOut(); } catch(_){} setCloudStatus('כבוי'); }
+      return;
+    }
+    const url = f.url.value.trim(), key = f.key.value.trim(), email = f.em.value.trim(), pw = f.pw.value;
+    if (!/^https:\/\/.+/.test(url) || !key){ alert('חסרים Project URL או המפתח'); return false; }
+    if (!email || !pw){ alert('צריך מייל וסיסמה'); return false; }
+    try { localStorage.setItem(CLOUD_KEY, JSON.stringify({url, key, email})); } catch(_){}
+    cloudConnect({url, key}, email, pw, true).catch(e => { setCloudStatus('שגיאה'); alert('החיבור נכשל: ' + e.message); });
+  });
+}
+$('#cloudBtn').onclick = cloudDialog;
+{ const c = getCfg(); if (c && c.url){ cloudConnect({url:c.url, key:c.key}, null, null, false).catch(e => setCloudStatus('לא מחובר – לחצי לחיבור מחדש')); } }
 
 render();
 applyLabels();
