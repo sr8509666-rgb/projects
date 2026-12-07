@@ -133,6 +133,8 @@ td.rowdel{white-space:nowrap}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 12px;cursor:pointer;font-size:14px}
 .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.editor-banner{background:#b45309;color:#fff;padding:7px 14px;font-size:14px;text-align:center;font-weight:600}
+body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dashed #f59e0b;outline-offset:1px;cursor:text}
 @media (max-width:800px){
   .app{flex-direction:column}
   aside{width:auto}
@@ -300,6 +302,7 @@ let state = load();
 const DEFAULT_CATS = ['הנהלה','מחנכות','רכזות','צוות טכני','מזכירות','ספקים','הסעות','קייטרינג','מקומות אירוח','מרצות ומנחות','אחר'];
 function migrate(){
   if (!state.contacts) state.contacts = [];
+  if (!state.labels) state.labels = {};
   if (!state.contactCats) state.contactCats = DEFAULT_CATS.slice();
   state.projects.concat(state.master ? [state.master] : []).forEach(p => p.tabs.forEach(t => t.columns.forEach(c => {
     if (c.type === 'text' && ((t.name === 'אנשי קשר' && c.id === 'name') || (t.kind === 'quotes' && c.id === 'contact') || (t.kind === 'tasks' && c.id === 'owner'))) c.type = 'contact';
@@ -1367,7 +1370,73 @@ document.addEventListener('keydown', (e) => {
 window.addEventListener('scroll', (e) => { if (acState && e.target !== $('#ac')) positionAC(acState.el); }, true);
 window.addEventListener('resize', () => { if (acState) positionAC(acState.el); });
 
+/* ===================== עריכת תוויות ומצב עורך ===================== */
+const EDITOR = /[?&]editor/.test(location.search);
+const origText = new WeakMap();
+let editLabels = false, labelObs, labelTimer;
+function applyLabels(){
+  const map = state.labels || {};
+  if (labelObs) labelObs.disconnect();
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), nodes = []; let n;
+  while ((n = w.nextNode())) nodes.push(n);
+  nodes.forEach(n => {
+    const par = n.parentElement; if (!par || /^(SCRIPT|STYLE|TEXTAREA|OPTION)$/.test(par.tagName)) return;
+    const orig = origText.has(n) ? origText.get(n) : n.nodeValue, t = orig.trim();
+    if (t && Object.prototype.hasOwnProperty.call(map, t)){
+      origText.set(n, orig);
+      const nv = orig.replace(t, () => map[t]); if (n.nodeValue !== nv) n.nodeValue = nv;
+    } else if (origText.has(n)){ n.nodeValue = origText.get(n); origText.delete(n); }
+  });
+  labelObs = labelObs || new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(applyLabels, 0); });
+  labelObs.observe(document.body, {childList:true, subtree:true, characterData:true});
+}
+const LABEL_BLOCK = 'td,th,input,textarea,select,option,#projList,.list,.projcard,.ev,.ct,.day,.stat b,.head,.chip,.catb,.group,#ac,.tab:not(.add):not([data-tab="overview"]),#editorTools,#dlg';
+function labelTarget(el){
+  for (let i = 0; el && i < 4; i++, el = el.parentElement){
+    if (el.closest('#dlg,#editorTools')) return null;
+    const tn = [...el.childNodes].find(c => c.nodeType === 3 && c.nodeValue.trim());
+    if (tn){
+      if (el.closest(LABEL_BLOCK)) return null;
+      if (el.matches('.topbar h2') && proj() && !proj().isMaster && state.current !== 'contacts') return null;
+      return tn;
+    }
+  }
+  return null;
+}
+document.addEventListener('click', (e) => {
+  if (!EDITOR || !editLabels) return;
+  const tn = labelTarget(e.target); if (!tn) return;
+  e.preventDefault(); e.stopPropagation();
+  const orig = (origText.has(tn) ? origText.get(tn) : tn.nodeValue).trim(), cur = tn.nodeValue.trim();
+  const nv = prompt('שם חדש לתווית (השאירי ריק כדי להחזיר את המקורי):', cur);
+  if (nv === null) return;
+  if (!nv.trim() || nv.trim() === orig) delete state.labels[orig]; else state.labels[orig] = nv.trim();
+  save(); applyLabels();
+}, true);
+
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY || !e.newValue || $('#dlg').open) return;
+  try { state = JSON.parse(e.newValue); migrate(); render(); } catch(_){}
+});
+
+if (!EDITOR && state.current === 'master') state.current = null;
+if (EDITOR){
+  document.title = 'ניהול פרויקטים – עריכה';
+  const b = document.createElement('div'); b.className = 'editor-banner';
+  b.textContent = '🛠 מצב עריכה: שינויים כאן (תוויות, לשוניות, עמודות ותבנית האב) משפיעים גם על האתר הרגיל, באותו דפדפן';
+  document.body.prepend(b);
+  const tools = document.createElement('div'); tools.id = 'editorTools'; tools.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-top:10px';
+  tools.innerHTML = '<button class="btn light small" id="lblToggle">✏️ עריכת שמות תוויות: כבוי</button><button class="btn light small" id="lblReset">↺ איפוס שמות התוויות</button><button class="btn light small" id="goMaster">🧱 עריכת מבנה (תבנית אב)</button>';
+  document.querySelector('aside .tools').prepend(tools);
+  $('#lblToggle').onclick = () => { editLabels = !editLabels; document.body.classList.toggle('lbl', editLabels);
+    $('#lblToggle').textContent = '✏️ עריכת שמות תוויות: ' + (editLabels ? 'פעיל – לחצי על כל כיתוב' : 'כבוי'); };
+  $('#lblReset').onclick = () => { if (confirm('להחזיר את כל שמות התוויות למקור?')){ state.labels = {}; save(); applyLabels(); } };
+  $('#goMaster').onclick = () => { if (!state.master) createMasterDialog(); else { state.current = 'master'; state.tab = 'overview'; save(); render(); } };
+  if (state.master) state.current = 'master';
+}
+
 render();
+applyLabels();
 </script>
 </body>
 </html>
