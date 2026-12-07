@@ -164,6 +164,10 @@ body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dash
 .ckdone .ckinp{text-decoration:line-through;opacity:.6}
 .mrow input[type=checkbox]{width:18px;height:18px}
 .notesarea{width:100%;min-height:380px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--input);line-height:1.7}
+.edtrash{margin-inline-start:6px;font-size:12px;cursor:pointer;opacity:.8;font-weight:400}
+.edtrash:hover{opacity:1;transform:scale(1.25)}
+.edhid{opacity:.4}
+.edgone{display:none!important}
 @media (max-width:800px){
   .app{flex-direction:column}
   aside{width:auto}
@@ -337,6 +341,7 @@ function migrate(){
   if (!state.labels) state.labels = {};
   if (!state.words) state.words = [];
   if (!state.theme) state.theme = {};
+  if (!state.hidden) state.hidden = [];
   if (!state.weekly) state.weekly = {tasks:[], done:{}, missed:[], hoursDefault:{}, hoursWeek:{}, curWeek:null};
   if (!state.contactCats) state.contactCats = DEFAULT_CATS.slice();
   state.projects.concat(state.master ? [state.master] : []).forEach(p => p.tabs.forEach(t => t.columns.forEach(c => {
@@ -1676,6 +1681,7 @@ function applyLabels(){
     if (nv !== orig){ origText.set(n, orig); if (n.nodeValue !== nv) n.nodeValue = nv; }
     else if (origText.has(n)){ n.nodeValue = origText.get(n); origText.delete(n); }
   });
+  if (typeof decorateEditor === 'function') decorateEditor();
   labelObs = labelObs || new MutationObserver(() => { clearTimeout(labelTimer); labelTimer = setTimeout(applyLabels, 0); });
   labelObs.observe(document.body, {childList:true, subtree:true, characterData:true});
 }
@@ -1692,8 +1698,8 @@ function labelTarget(el){
   }
   return null;
 }
-document.addEventListener('click', (e) => {
-  if (!EDITOR || !editLabels) return;
+function renameAt(e){
+  if (e.target.closest('.edtrash')) return;
   if (!e.target.closest('#dlg,#editorTools')){
     const ask = (msg, cur) => { const v = prompt(msg, cur); return v && v.trim() ? v.trim() : null; };
     const tabEl = e.target.closest('.tab[data-tab]:not([data-tab="overview"])'), thEl = e.target.closest('th'), pjEl = e.target.closest('#projList [data-proj]');
@@ -1708,6 +1714,60 @@ document.addEventListener('click', (e) => {
   if (nv === null) return;
   if (!nv.trim() || nv.trim() === orig) delete state.labels[orig]; else state.labels[orig] = nv.trim();
   save(); applyLabels();
+}
+document.addEventListener('click', (e) => { if (EDITOR && editLabels) renameAt(e); }, true);
+document.addEventListener('dblclick', (e) => { if (EDITOR) renameAt(e); }, true);
+
+/* ---- פח ליד כל אפשרות + הסתרה ---- */
+const HIDE_SEL = 'aside > .proj, aside .tools .btn, aside .tools select, .topbar .btn, .toolbar .btn, .toolbar label, .tab[data-tab="overview"], .tab.add';
+function keyOf(el){
+  if (el.id) return 'id:' + el.id;
+  const d = el.dataset;
+  if (d.act) return 'act:' + d.act; if (d.wact) return 'wact:' + d.wact + (d.wday || ''); if (d.cal !== undefined) return 'cal:' + d.cal;
+  if (d.tab) return 'tab:' + d.tab;
+  const tn = [...el.childNodes].find(c => c.nodeType === 3 && c.nodeValue.trim());
+  return 'txt:' + (tn ? (origText.has(tn) ? origText.get(tn) : tn.nodeValue).trim().slice(0, 40) : el.className);
+}
+function decorateEditor(){
+  const hidden = new Set(state.hidden || []);
+  const els = [...document.querySelectorAll(HIDE_SEL + ', #projList [data-proj], .tab[data-tab]:not([data-tab="overview"]), th')]
+    .filter(el => !el.closest('#editorTools,#dlg') && !(el.tagName === 'TH' && !el.querySelector('[data-colmenu]')));
+  els.forEach(el => {
+    const hideable = el.matches(HIDE_SEL), isHidden = hideable && hidden.has(keyOf(el));
+    el.classList.toggle('edhid', EDITOR && isHidden); el.classList.toggle('edgone', !EDITOR && isHidden);
+    if (!EDITOR) return;
+    let x = el.querySelector(':scope > .edtrash');
+    if (!x){ x = document.createElement('span'); x.className = 'edtrash'; el.appendChild(x); }
+    x.textContent = isHidden ? '↩' : '🗑';
+    x.title = hideable ? (isHidden ? 'החזרה' : 'הסתרה') : 'מחיקה';
+  });
+  if (!EDITOR) document.querySelectorAll('.edgone').forEach(el => { if (!hidden.has(keyOf(el))) el.classList.remove('edgone'); });
+}
+document.addEventListener('click', (e) => {
+  const x = e.target.closest('.edtrash'); if (!EDITOR || !x) return;
+  e.preventDefault(); e.stopPropagation();
+  const el = x.parentElement, p = proj();
+  if (el.matches('#projList [data-proj]')){
+    const pr = state.projects.find(q => q.id === el.dataset.proj);
+    if (pr && confirm('למחוק את הפרויקט "' + pr.name + '" לגמרי? אי אפשר לבטל.')){ state.projects = state.projects.filter(q => q !== pr); if (state.current === pr.id) state.current = null; save(); render(); }
+  } else if (el.matches('.tab[data-tab]:not([data-tab="overview"]):not(.add)') && p){
+    const i = p.tabs.findIndex(q => q.id === el.dataset.tab), t = p.tabs[i];
+    if (t && confirm('למחוק את הלשונית "' + t.name + '" וכל מה שבה?')){
+      p.tabs.splice(i, 1); state.tab = 'overview';
+      if (p.isMaster) masterDelete(t.id, 'הלשונית "' + t.name + '"'); else tombstone(p, t.src);
+      save(); render();
+    }
+  } else if (el.tagName === 'TH' && p){
+    const tab = p.tabs.find(q => q.id === state.tab), c = tab && tab.columns.find(q => q.id === el.querySelector('[data-colmenu]').dataset.colmenu), i = tab.columns.indexOf(c);
+    if (c && confirm('למחוק את העמודה "' + c.label + '" וכל הנתונים שבה?')){
+      tab.columns.splice(i, 1); if (p.isMaster) masterDelete(c.id, 'העמודה "' + c.label + '"'); else tombstone(p, c.src);
+      save(); render();
+    }
+  } else {
+    const k = keyOf(el), set = new Set(state.hidden || []);
+    if (set.has(k)) set.delete(k); else set.add(k);
+    state.hidden = [...set]; save(); applyLabels();
+  }
 }, true);
 
 window.addEventListener('storage', (e) => {
