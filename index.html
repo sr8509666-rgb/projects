@@ -117,6 +117,22 @@ aside option{color:#1f2a37}
 .ct.done{text-decoration:line-through;opacity:.55}
 .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--muted)}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:4px;vertical-align:middle}
+.cwrap{display:flex;align-items:center;gap:2px}
+td select{min-width:120px}
+td input[type=tel]{min-width:125px;direction:ltr;text-align:right}
+td input[type=email]{min-width:170px;direction:ltr;text-align:right}
+td.rowdel{white-space:nowrap}
+.cbtn{border:0;background:transparent;cursor:pointer;padding:2px 4px;font-size:15px}
+.telbtn{text-decoration:none;font-size:14px;padding:0 3px}
+#ac{position:fixed;z-index:50;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);max-height:300px;overflow:auto;display:none}
+#ac .it{padding:7px 11px;cursor:pointer;display:flex;gap:8px;align-items:center;border-top:1px solid var(--line)}
+#ac .it:first-child{border-top:0}
+#ac .it.sel,#ac .it:hover{background:var(--brand-soft)}
+#ac .it b{flex:1;font-weight:600} #ac .it small{color:var(--muted)}
+.catb{font-size:11px;background:var(--brand-soft);color:var(--brand);padding:1px 7px;border-radius:10px;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:4px 12px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 @media (max-width:800px){
   .app{flex-direction:column}
   aside{width:auto}
@@ -134,6 +150,7 @@ aside option{color:#1f2a37}
     <h1>ניהול פרויקטים</h1>
     <button class="proj" id="homeBtn">🏠 כל הפרויקטים</button>
     <button class="proj" id="calBtn">📅 לוח שנה</button>
+    <button class="proj" id="contactsBtn">📇 אנשי קשר</button>
     <button class="proj" id="masterBtn">📋 תבנית אב</button>
     <div class="sep"></div>
     <div id="projList"></div>
@@ -153,12 +170,13 @@ aside option{color:#1f2a37}
   <main id="main"></main>
 </div>
 <dialog id="dlg"></dialog>
+<div id="ac"></div>
 
 <script>
 /* ===================== נתונים ===================== */
 const KEY = 'social-projects-v1';
 const STATUS = ['טרם התחיל','בטיפול','ממתין לאישור הנהלה','בוצע'];
-const TYPES = {text:'טקסט', longtext:'טקסט ארוך', number:'מספר', money:'סכום ₪', date:'תאריך', select:'רשימת בחירה', days:'ימים לפני האירוע'};
+const TYPES = {text:'טקסט', longtext:'טקסט ארוך', number:'מספר', money:'סכום ₪', date:'תאריך', select:'רשימת בחירה', days:'ימים לפני האירוע', contact:'איש קשר מהאלפון'};
 
 const TEMPLATES = {
   winter: {label:'מחנה חורף', tasks:[
@@ -255,14 +273,14 @@ function defaultTabs(tasks){
   return [
     {id:uid(), name:'מטלות', kind:'tasks', columns:[
       col('cat','תחום','text'), col('task','מטלה','longtext'), col('days','ימים לפני','days'),
-      col('owner','אחראית','text'), col('status','סטטוס','select',STATUS), col('notes','הערות','longtext')],
+      col('owner','אחראית','contact'), col('status','סטטוס','select',STATUS), col('notes','הערות','longtext')],
       rows: tasks.map(([cat,task,days]) => ({id:uid(),cat,task,days,owner:'',status:'טרם התחיל',notes:''}))},
     {id:uid(), name:'הצעות מחיר', kind:'quotes', columns:[
-      col('cat','תחום','text'), col('supplier','ספק','text'), col('contact','איש קשר','text'), col('phone','טלפון','text'),
+      col('cat','תחום','text'), col('supplier','ספק','text'), col('contact','איש קשר','contact'), col('phone','טלפון','text'),
       col('price','מחיר','money'), col('includes','מה כלול','longtext'), col('valid','תוקף ההצעה','date'),
       col('chosen','נבחר?','select',['','כן','לא']), col('notes','הערות','longtext')], rows:[]},
     {id:uid(), name:'אנשי קשר', columns:[
-      col('name','שם','text'), col('role','תפקיד / תחום','text'), col('phone','טלפון','text'),
+      col('name','שם','contact'), col('role','תפקיד / תחום','text'), col('phone','טלפון','text'),
       col('email','מייל','text'), col('notes','הערות','longtext')], rows:[]},
     {id:uid(), name:'החלטות הנהלה', columns:[
       col('date','תאריך','date'), col('topic','נושא','text'), col('options','אפשרויות שהוצגו','longtext'),
@@ -279,6 +297,15 @@ function defaultTabs(tasks){
 }
 
 let state = load();
+const DEFAULT_CATS = ['הנהלה','מחנכות','רכזות','צוות טכני','מזכירות','ספקים','הסעות','קייטרינג','מקומות אירוח','מרצות ומנחות','אחר'];
+function migrate(){
+  if (!state.contacts) state.contacts = [];
+  if (!state.contactCats) state.contactCats = DEFAULT_CATS.slice();
+  state.projects.concat(state.master ? [state.master] : []).forEach(p => p.tabs.forEach(t => t.columns.forEach(c => {
+    if (c.type === 'text' && ((t.name === 'אנשי קשר' && c.id === 'name') || (t.kind === 'quotes' && c.id === 'contact') || (t.kind === 'tasks' && c.id === 'owner'))) c.type = 'contact';
+  })));
+}
+migrate();
 function load(){
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.projects) return s; } catch(e){}
   return {projects:[], current:null, tab:'overview'};
@@ -470,7 +497,7 @@ function syncProject(p){
         if (mc.id === msc || !map[mc.id]) return;
         const pc = map[mc.id], mv = mr[mc.id] ?? '';
         // מעדכנים רק אם התא בפרויקט לא שונה ידנית מאז הסנכרון האחרון
-        if (String(r[pc] ?? '') === String(r._base[mc.id] ?? '')) r[pc] = mv;
+        if (String(r[pc] ?? '') === String(r._base[mc.id] ?? '')){ r[pc] = mv; if (mr[mc.id + '_cid']) r[pc + '_cid'] = mr[mc.id + '_cid']; }
         r._base[mc.id] = mv;
       });
       lastIdx = idx;
@@ -552,6 +579,189 @@ function renderMasterOverview(){
     </div>`;
 }
 
+
+
+/* ===================== אנשי קשר כלליים ===================== */
+const allProjects = () => state.projects.concat(state.master ? [state.master] : []);
+const roleText = c => [c.category, c.role].filter(Boolean).join(' – ');
+function fieldOfCol(col){
+  const L = col.label || '';
+  if (/טלפון|נייד|פלאפון/.test(L)) return 'phone';
+  if (/מייל|דוא/.test(L)) return 'email';
+  if (/תפקיד/.test(L)) return 'role';
+  return null;
+}
+function usedIn(id){
+  return state.projects.filter(p => p.tabs.some(t => t.rows.some(r => Object.keys(r).some(k => k.endsWith('_cid') && r[k] === id)))).map(p => p.name);
+}
+function contactMatches(q){
+  q = (q || '').trim();
+  const L = state.contacts.filter(c => c.name);
+  const res = !q ? L : L.filter(c => [c.name, c.category, c.role, c.phone].some(v => String(v || '').includes(q)));
+  return res.sort((a,b) => (b.name.startsWith(q) - a.name.startsWith(q)) || a.name.localeCompare(b.name,'he')).slice(0, 10);
+}
+// ממלא שורה בפרויקט לפי איש קשר: שם, טלפון, מייל ותפקיד (לפי כותרות העמודות)
+function fillRow(tab, row, colId, c){
+  row[colId] = c.name; row[colId + '_cid'] = c.id;
+  tab.columns.forEach(col => {
+    if (col.id === colId) return;
+    const f = fieldOfCol(col); if (!f) return;
+    const v = f === 'role' ? roleText(c) : c[f];
+    if (v) row[col.id] = v;
+  });
+}
+// כשמעדכנים פרט באלפון, הוא מתעדכן גם בפרויקטים (אם לא שונה שם ידנית)
+function updateContact(c, data){
+  const o = {...c}; Object.assign(c, data);
+  allProjects().forEach(p => p.tabs.forEach(t => t.rows.forEach(r => {
+    Object.keys(r).forEach(key => {
+      if (!key.endsWith('_cid') || r[key] !== c.id) return;
+      const colId = key.slice(0, -4);
+      if (r[colId] === o.name) r[colId] = c.name;
+      t.columns.forEach(col => {
+        const f = fieldOfCol(col); if (!f) return;
+        const ov = f === 'role' ? roleText(o) : (o[f] || ''), nv = f === 'role' ? roleText(c) : (c[f] || '');
+        if (ov !== nv && String(r[col.id] ?? '') === ov) r[col.id] = nv;
+      });
+    });
+  })));
+}
+
+/* ---- חיפוש מהיר בתוך תא ---- */
+let acState = null;
+function showAC(el){
+  const q = el.value, list = contactMatches(q), ac = $('#ac');
+  const exact = state.contacts.some(c => c.name === q.trim());
+  acState = {el, list, sel:-1};
+  let html = list.map((c,i) => `<div class="it" data-aci="${i}"><b>${esc(c.name)}</b>${c.category ? `<span class="catb">${esc(c.category)}</span>` : ''}<small>${esc(c.role || '')}${c.phone ? ' · ' + esc(c.phone) : ''}</small></div>`).join('');
+  if (q.trim() && !exact) html += `<div class="it" data-acnew="1"><b>+ הוספת "${esc(q.trim())}" לאנשי הקשר הכלליים</b></div>`;
+  if (!html) html = `<div class="it" style="cursor:default"><small>עדיין אין אנשי קשר כלליים. אפשר להוסיף ב"📇 אנשי קשר" בתפריט, או להקליד שם ולהוסיף מכאן.</small></div>`;
+  ac.innerHTML = html;
+  positionAC(el);
+}
+function positionAC(el){
+  const ac = $('#ac'), r = el.getBoundingClientRect();
+  ac.style.top = (r.bottom + 2) + 'px';
+  ac.style.right = Math.max(4, window.innerWidth - r.right) + 'px';
+  ac.style.width = Math.min(window.innerWidth - 8, Math.max(r.width, 320)) + 'px';
+  ac.style.display = 'block';
+}
+function hideAC(){ $('#ac').style.display = 'none'; acState = null; }
+function acRow(el){ const tab = proj().tabs.find(t => t.id === state.tab); return {tab, row: tab.rows.find(r => r.id === el.dataset.row)}; }
+function acPick(i){
+  const el = acState.el, c = acState.list[i]; hideAC();
+  const {tab, row} = acRow(el); fillRow(tab, row, el.dataset.col, c); save(); render();
+}
+function acNew(){
+  const el = acState.el; hideAC();
+  const {tab, row} = acRow(el), pre = {name: el.value.trim()};
+  tab.columns.forEach(col => { const f = fieldOfCol(col); if (f && f !== 'role' && row[col.id]) pre[f] = row[col.id]; });
+  contactDialog(pre, nc => fillRow(tab, row, el.dataset.col, nc), true);
+}
+
+function contactDialog(c, onSave, isNew = !c){
+  c = c || {};
+  dialog(`<h3>${isNew ? 'איש קשר חדש' : 'עריכת איש קשר'}</h3>
+    <div class="field"><label>שם</label><input name="name" required value="${esc(c.name)}"></div>
+    <div class="field"><label>קטגוריה</label><select name="category">${state.contactCats.map(x => `<option ${x===c.category?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+    <div class="field"><label>תפקיד / פירוט</label><input name="role" value="${esc(c.role)}" placeholder="לדוגמה: מחנכת כיתה ט׳2, חשמלאי, נהג"></div>
+    <div class="field"><label>טלפון</label><input name="phone" type="tel" value="${esc(c.phone)}"></div>
+    <div class="field"><label>מייל</label><input name="email" type="email" value="${esc(c.email)}"></div>
+    <div class="field"><label>הערות</label><textarea name="notes" rows="2">${esc(c.notes)}</textarea></div>`,
+  (f) => {
+    const data = {name:f.name.value.trim(), category:f.category.value, role:f.role.value.trim(), phone:f.phone.value.trim(), email:f.email.value.trim(), notes:f.notes.value.trim()};
+    if (!data.name) return false;
+    if (isNew){ const nc = {id:uid(), ...data}; state.contacts.push(nc); if (onSave) onSave(nc); }
+    else { updateContact(c, data); if (onSave) onSave(c); }
+  });
+}
+
+function contactCard(id){
+  const c = state.contacts.find(x => x.id === id);
+  if (!c){ alert('איש הקשר הזה נמחק מאנשי הקשר הכלליים.'); return; }
+  const digits = (c.phone || '').replace(/\D/g, '');
+  const wa = digits ? 'https://wa.me/' + (digits.startsWith('0') ? '972' + digits.slice(1) : digits) : '';
+  const form = dialog(`<h3>📇 ${esc(c.name)}</h3>
+    <p>${c.category ? `<span class="catb">${esc(c.category)}</span> ` : ''}${esc(c.role || '')}</p>
+    ${c.phone ? `<p>📞 <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="${wa}" target="_blank" rel="noopener">וואטסאפ</a></p>` : '<p class="hint">אין טלפון</p>'}
+    ${c.email ? `<p>✉️ <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>` : ''}
+    ${c.notes ? `<p class="hint" style="white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
+    <p class="hint">מופיע בפרויקטים: ${esc(usedIn(c.id).join(', ') || '—')}</p>
+    <button type="button" class="btn small" id="editC">✎ עריכת הפרטים</button>`, () => {});
+  form.querySelector('#editC').onclick = () => { $('#dlg').close(); contactDialog(c); };
+}
+
+function catsDialog(){
+  dialog(`<h3>ניהול קטגוריות</h3>
+    <div class="field"><label>קטגוריה בכל שורה</label><textarea name="cats" rows="10">${esc(state.contactCats.join('\n'))}</textarea></div>
+    <p class="hint">אפשר להוסיף, למחוק ולשנות את הסדר. שינוי שם של קטגוריה מעדכן את כל אנשי הקשר שבה, אם משנים אותו באותה שורה.</p>`,
+  (f) => {
+    const lines = f.cats.value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!lines.length) return false;
+    if (lines.length === state.contactCats.length)
+      state.contactCats.forEach((old, i) => { if (old !== lines[i]) state.contacts.forEach(c => { if (c.category === old) updateContact(c, {category: lines[i]}); }); });
+    state.contactCats = lines;
+  });
+}
+
+function importContacts(){
+  let n = 0;
+  state.projects.forEach(p => p.tabs.forEach(t => {
+    const cc = t.columns.find(c => c.type === 'contact');
+    if (!cc || !t.columns.some(c => fieldOfCol(c) === 'phone')) return;
+    t.rows.forEach(r => {
+      const name = String(r[cc.id] || '').trim(); if (!name) return;
+      let c = state.contacts.find(x => x.name === name);
+      if (!c){
+        c = {id:uid(), name, category: t.kind === 'quotes' ? 'ספקים' : 'אחר', role:'', phone:'', email:'', notes:''};
+        t.columns.forEach(col => { const f = fieldOfCol(col); if (f && r[col.id]) c[f] = r[col.id]; });
+        if (t.kind === 'quotes' && r.supplier) c.role = r.supplier;
+        state.contacts.push(c); n++;
+      }
+      r[cc.id + '_cid'] = c.id;
+    });
+  }));
+  save(); render();
+  alert(n ? `נוספו ${n} אנשי קשר מהפרויקטים. כדאי לעבור עליהם ולעדכן קטגוריה.` : 'לא נמצאו בפרויקטים אנשי קשר חדשים.');
+}
+
+let cfilter = {q:'', cat:''};
+function renderContacts(){
+  const cats = state.contactCats.slice();
+  state.contacts.forEach(c => { if (c.category && !cats.includes(c.category)) cats.push(c.category); });
+  let list = state.contacts.slice();
+  if (cfilter.cat) list = list.filter(c => (c.category || '') === cfilter.cat);
+  if (cfilter.q) list = list.filter(c => ['name','category','role','phone','email','notes'].some(k => String(c[k] || '').includes(cfilter.q)));
+  const groups = cats.concat(['']).map(cat => ({cat, items: list.filter(c => (c.category || '') === cat)})).filter(g => g.items.length);
+  const inp = (c, f, type='text') => `<input type="${type}" data-contact="${c.id}" data-cfield="${f}" value="${esc(c[f])}">`;
+  const row = c => `<tr>
+    <td>${inp(c,'name')}</td>
+    <td><select data-contact="${c.id}" data-cfield="category">${cats.map(x => `<option ${x===c.category?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
+    <td>${inp(c,'role')}</td>
+    <td><div class="cwrap">${inp(c,'phone','tel')}${c.phone ? `<a class="telbtn" href="tel:${esc(c.phone)}" title="חיוג">📞</a>` : ''}</div></td>
+    <td>${inp(c,'email','email')}</td>
+    <td><textarea rows="1" data-contact="${c.id}" data-cfield="notes">${esc(c.notes)}</textarea></td>
+    <td class="calc" style="white-space:normal;font-size:13px">${esc(usedIn(c.id).join(', '))}</td>
+    <td class="rowdel"><button class="btn small" data-ccard="${c.id}" title="כרטיס">📇</button> <button class="btn small danger" data-delcontact="${c.id}" title="מחיקה">🗑</button></td>
+  </tr>`;
+  $('#main').innerHTML = `
+    <div class="topbar"><h2>📇 אנשי קשר כלליים</h2><span class="hint">${state.contacts.length} אנשי קשר</span><span class="saved" id="savedMsg">✓ נשמר</span>
+      <button class="btn small" data-act="importContacts">ייבוא מהפרויקטים</button>
+      <button class="btn small" data-act="editCats">⚙ ניהול קטגוריות</button></div>
+    <p class="hint" style="margin-top:0">אנשי הקשר כאן משותפים לכל הפרויקטים. בכל פרויקט, בעמודות "שם", "איש קשר" ו"אחראית", מתחילים להקליד ונפתח חיפוש. בחירה ממלאת את הטלפון, המייל והתפקיד.</p>
+    <div class="toolbar"><button class="btn primary" data-act="newContact">+ איש קשר חדש</button>
+      <input type="search" id="cq" placeholder="חיפוש לפי שם, תפקיד, טלפון..." value="${esc(cfilter.q)}" style="min-width:240px"></div>
+    <div class="chips" style="margin-bottom:12px">
+      <button class="chip ${!cfilter.cat?'on':''}" data-ccat="">הכל (${state.contacts.length})</button>
+      ${cats.map(x => `<button class="chip ${cfilter.cat===x?'on':''}" data-ccat="${esc(x)}">${esc(x)} (${state.contacts.filter(c => c.category === x).length})</button>`).join('')}
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>שם</th><th>קטגוריה</th><th>תפקיד / פירוט</th><th>טלפון</th><th>מייל</th><th>הערות</th><th>בפרויקטים</th><th></th></tr></thead>
+      <tbody>${groups.length ? groups.map(g => `<tr class="group"><td colspan="99">${esc(g.cat || 'ללא קטגוריה')} (${g.items.length})</td></tr>` +
+        g.items.sort((a,b) => (a.name||'').localeCompare(b.name||'','he')).map(row).join('')).join('')
+        : `<tr><td colspan="99" class="empty">${state.contacts.length ? 'לא נמצאו אנשי קשר' : 'עדיין אין אנשי קשר. לחצי על "+ איש קשר חדש".'}</td></tr>`}</tbody>
+    </table></div>`;
+}
 
 /* ===================== לוח שנה ===================== */
 function hebPickDialog(onPick, initial){
@@ -635,7 +845,8 @@ function render(){
   renderSidebar();
   const scroll = window.scrollY;
   const p = proj();
-  if (state.current === 'calendar') renderCalendar(); else if (!p) renderHome(); else renderProject(p);
+  hideAC();
+  if (state.current === 'calendar') renderCalendar(); else if (state.current === 'contacts') renderContacts(); else if (!p) renderHome(); else renderProject(p);
   $('#dateMode').value = state.dateMode || 'both';
   document.querySelectorAll('td textarea').forEach(autosize);
   if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
@@ -648,6 +859,7 @@ function renderSidebar(){
   $('#homeBtn').classList.toggle('active', !state.current);
   $('#masterBtn').classList.toggle('active', state.current === 'master');
   $('#calBtn').classList.toggle('active', state.current === 'calendar');
+  $('#contactsBtn').classList.toggle('active', state.current === 'contacts');
   $('#projList').innerHTML = state.projects.map(p => `
     <button class="proj ${p.id===state.current?'active':''}" data-proj="${p.id}">
       ${esc(p.name)}<small>${p.date ? fmtDate(parseDate(p.date)) : 'ללא תאריך'}</small>
@@ -778,6 +990,10 @@ function renderTable(p, tab){
       case 'select': {
         const cls = c.id===sc && v ? 'st-' + String(v).split(' ')[0] : '';
         return `<select ${a} class="${cls}">${(c.options||[]).map(o => `<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+      }
+      case 'contact': {
+        const cid = r[c.id + '_cid'];
+        return `<div class="cwrap"><input type="text" autocomplete="off" data-ctype="contact" ${a} value="${esc(v)}" placeholder="🔍 הקלידי שם...">${cid ? `<button class="cbtn" data-ccard="${cid}" title="כל הפרטים">📇</button>` : ''}</div>`;
       }
       default: return `<input type="text" ${a} value="${esc(v)}">`;
     }
@@ -1014,8 +1230,11 @@ function importJson(file){
       const data = JSON.parse(r.result);
       if (!data.projects) throw new Error('הקובץ אינו גיבוי תקין');
       const replace = confirm('לחצי "אישור" כדי להחליף את כל הנתונים בגיבוי.\nלחצי "ביטול" כדי להוסיף את הפרויקטים מהגיבוי לקיימים.');
-      if (replace) state = data;
-      else data.projects.forEach(p => { if (state.projects.some(x => x.id === p.id)) p.id = uid(); p.linked = false; state.projects.push(p); });
+      if (replace){ state = data; migrate(); }
+      else {
+        data.projects.forEach(p => { if (state.projects.some(x => x.id === p.id)) p.id = uid(); p.linked = false; state.projects.push(p); });
+        (data.contacts || []).forEach(c => { if (!state.contacts.some(x => x.id === c.id)) state.contacts.push(c); });
+      }
       save(); render();
     } catch(e){ alert('לא הצלחתי לטעון: ' + e.message); }
   };
@@ -1024,10 +1243,20 @@ function importJson(file){
 
 /* ===================== אירועים ===================== */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
+  const t = e.target.closest('[data-ccard],[data-ccat],[data-delcontact],#contactsBtn,[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
   if (!t) return;
   if (t.id === 'homeBtn'){ state.current = null; save(); render(); return; }
   if (t.id === 'calBtn'){ state.current = 'calendar'; save(); render(); return; }
+  if (t.id === 'contactsBtn'){ state.current = 'contacts'; save(); render(); return; }
+  if (t.dataset.ccard){ contactCard(t.dataset.ccard); return; }
+  if (t.dataset.ccat !== undefined){ cfilter.cat = t.dataset.ccat; render(); return; }
+  if (t.dataset.delcontact){
+    const c = state.contacts.find(x => x.id === t.dataset.delcontact);
+    if (!confirm('למחוק את "' + (c.name || 'איש הקשר') + '" מאנשי הקשר הכלליים?\n(בפרויקטים השם יישאר, רק הקישור יוסר)')) return;
+    state.contacts = state.contacts.filter(x => x !== c);
+    allProjects().forEach(p => p.tabs.forEach(tb => tb.rows.forEach(r => Object.keys(r).forEach(k => { if (k.endsWith('_cid') && r[k] === c.id) delete r[k]; }))));
+    save(); render(); return;
+  }
   if (t.dataset.cal !== undefined){
     const n = +t.dataset.cal, x = n === 0 ? today() : new Date(cal.y, cal.m + n, 1);
     cal.y = x.getFullYear(); cal.m = x.getMonth(); render(); return;
@@ -1060,6 +1289,9 @@ document.addEventListener('click', (e) => {
   if (act === 'tabMenu') tabMenu();
   if (act === 'projMenu') projMenu();
   if (act === 'exportCsv') exportCsv();
+  if (act === 'newContact') contactDialog({category: cfilter.cat}, null, true);
+  if (act === 'editCats') catsDialog();
+  if (act === 'importContacts') importContacts();
   if (act === 'hebPickProj'){ const p = proj(); hebPickDialog(iso => { p.date = iso; }, parseDate(p.date)); }
   if (act === 'addRow'){
     const tab = proj().tabs.find(x => x.id === state.tab);
@@ -1073,9 +1305,20 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.pfield){ proj()[el.dataset.pfield] = el.value; save(); if (el.dataset.pfield==='name') renderSidebar(); return; }
   if (el.tagName === 'TEXTAREA' && el.dataset.row) autosize(el);
+  if (el.dataset.contact){
+    const c = state.contacts.find(x => x.id === el.dataset.contact);
+    updateContact(c, {[el.dataset.cfield]: el.value}); save(); return;
+  }
+  if (el.id === 'cq'){ cfilter.q = el.value; render(); const f = $('#cq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); return; }
   if (el.dataset.row){
     const row = proj().tabs.find(t => t.id === state.tab).rows.find(r => r.id === el.dataset.row);
-    row[el.dataset.col] = el.value; save();
+    row[el.dataset.col] = el.value;
+    if (el.dataset.ctype === 'contact'){
+      const k = el.dataset.col + '_cid', c = row[k] && state.contacts.find(x => x.id === row[k]);
+      if (row[k] && (!c || c.name !== el.value)) delete row[k];
+      showAC(el);
+    }
+    save();
   }
   if (el.id === 'fq'){ filter.q = el.value; render(); const f = $('#fq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
 });
@@ -1089,6 +1332,7 @@ document.addEventListener('change', (e) => {
     if (el.checked) linkProject(p); else p.linked = false;
     save(); render(); return;
   }
+  if (el.dataset.contact && el.dataset.cfield === 'category'){ later(); return; }
   if (el.id === 'calProj'){ cal.proj = el.value; render(); return; }
   if (el.id === 'dateMode'){ state.dateMode = el.value; save(); render(); return; }
   if (el.id === 'fstatus'){ filter.status = el.value; render(); }
@@ -1096,6 +1340,32 @@ document.addEventListener('change', (e) => {
   if (el.id === 'fsort'){ state.sortDue = el.checked; save(); render(); }
   if (el.id === 'importFile' && el.files[0]){ importJson(el.files[0]); el.value = ''; }
 });
+
+document.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.dataset.ctype === 'contact') showAC(e.target); });
+document.addEventListener('focusout', (e) => {
+  if (e.target.dataset && e.target.dataset.ctype === 'contact')
+    setTimeout(() => { if (acState && document.activeElement !== acState.el) hideAC(); }, 150);
+});
+$('#ac').addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  const it = e.target.closest('[data-aci],[data-acnew]'); if (!it || !acState) return;
+  if (it.dataset.acnew) acNew(); else acPick(+it.dataset.aci);
+});
+document.addEventListener('keydown', (e) => {
+  if (!acState || e.target !== acState.el) return;
+  const items = [...document.querySelectorAll('#ac [data-aci],#ac [data-acnew]')];
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    e.preventDefault(); if (!items.length) return;
+    acState.sel = (acState.sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items.forEach((x,i) => x.classList.toggle('sel', i === acState.sel));
+    items[acState.sel].scrollIntoView({block:'nearest'});
+  } else if (e.key === 'Enter' && acState.sel >= 0){
+    e.preventDefault(); const it = items[acState.sel];
+    if (it.dataset.acnew) acNew(); else acPick(+it.dataset.aci);
+  } else if (e.key === 'Escape') hideAC();
+});
+window.addEventListener('scroll', (e) => { if (acState && e.target !== $('#ac')) positionAC(acState.el); }, true);
+window.addEventListener('resize', () => { if (acState) positionAC(acState.el); });
 
 render();
 </script>
