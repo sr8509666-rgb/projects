@@ -135,6 +135,24 @@ td.rowdel{white-space:nowrap}
 .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .editor-banner{background:#b45309;color:#fff;padding:7px 14px;font-size:14px;text-align:center;font-weight:600}
 body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dashed #f59e0b;outline-offset:1px;cursor:text}
+#main .wgrid{display:grid;grid-template-columns:repeat(7,minmax(175px,1fr));gap:8px;min-width:1280px}
+.wday{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.wday.today{box-shadow:inset 0 0 0 2px var(--brand)}
+.wday.sat{background:#f6f2e7}
+.wday h4{margin:0;color:var(--brand);font-size:15px}
+.wday h4 small{display:block;color:var(--muted);font-weight:400;font-size:12px}
+.whours{display:flex;gap:3px;align-items:center;font-size:12px;color:var(--muted);flex-wrap:wrap;background:var(--brand-soft);border-radius:8px;padding:4px}
+.whours input{width:100px;direction:ltr;padding:2px 3px;border:1px solid var(--line);border-radius:5px;background:#fff;font-size:12px}
+.wt{border-radius:8px;padding:6px 8px;background:var(--brand-soft);border-inline-start:4px solid var(--brand);display:flex;gap:7px;align-items:flex-start;font-size:14px}
+.wt input[type=checkbox]{margin-top:3px;width:17px;height:17px;flex-shrink:0;cursor:pointer}
+.wt.done{background:var(--ok-bg);border-color:var(--ok)}
+.wt.done .wtt{text-decoration:line-through;opacity:.65}
+.wt.late{background:var(--warn-bg);border-color:#d99a00}
+.wtt{flex:1;cursor:pointer;min-width:0;overflow-wrap:anywhere}
+.chip input{margin-inline-end:4px}
+.mrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.mrow:first-child{border-top:0}
+.mrow .what{flex:1;min-width:200px}
 @media (max-width:800px){
   .app{flex-direction:column}
   aside{width:auto}
@@ -153,6 +171,8 @@ body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dash
     <button class="proj" id="homeBtn">🏠 כל הפרויקטים</button>
     <button class="proj" id="calBtn">📅 לוח שנה</button>
     <button class="proj" id="contactsBtn">📇 אנשי קשר</button>
+    <button class="proj" id="weeklyBtn">🗓 מערכת שבועית</button>
+    <button class="proj" id="missedBtn">📌 לא בוצעו<span id="missedBadge"></span></button>
     <button class="proj" id="masterBtn">📋 תבנית אב</button>
     <div class="sep"></div>
     <div id="projList"></div>
@@ -303,6 +323,7 @@ const DEFAULT_CATS = ['הנהלה','מחנכות','רכזות','צוות טכנ�
 function migrate(){
   if (!state.contacts) state.contacts = [];
   if (!state.labels) state.labels = {};
+  if (!state.weekly) state.weekly = {tasks:[], done:{}, missed:[], hoursDefault:{}, hoursWeek:{}, curWeek:null};
   if (!state.contactCats) state.contactCats = DEFAULT_CATS.slice();
   state.projects.concat(state.master ? [state.master] : []).forEach(p => p.tabs.forEach(t => t.columns.forEach(c => {
     if (c.type === 'text' && ((t.name === 'אנשי קשר' && c.id === 'name') || (t.kind === 'quotes' && c.id === 'contact') || (t.kind === 'tasks' && c.id === 'owner'))) c.type = 'contact';
@@ -766,6 +787,145 @@ function renderContacts(){
     </table></div>`;
 }
 
+
+/* ===================== מערכת שבועית ===================== */
+const WDAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+function weekStart(d){ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - x.getDay()); return x; }
+function rollWeek(){
+  const W = state.weekly, cur = isoDate(weekStart(today()));
+  if (!W.curWeek){ W.curWeek = cur; return; }
+  let changed = false, guard = 0;
+  while (W.curWeek < cur && guard++ < 80){
+    const wk = W.curWeek, done = W.done[wk] || {};
+    W.tasks.forEach(t => {
+      if ((t.created || wk) > wk || done[t.id]) return;
+      const m = W.missed.find(x => x.src === t.id);
+      if (m){ m.times++; m.week = wk; m.day = t.day; m.from = t.from; m.title = t.title; }
+      else W.missed.push({id:uid(), src:t.id, title:t.title, day:t.day, from:t.from, week:wk, times:1});
+    });
+    delete W.done[wk];
+    const d = parseDate(wk); d.setDate(d.getDate() + 7); W.curWeek = isoDate(d); changed = true;
+  }
+  if (changed) save();
+}
+const hrsOf = (W, wk, i) => { const o = (W.hoursWeek[wk] || {})[i] || W.hoursDefault[i] || {}; return {from:o.from || '', to:o.to || ''}; };
+function mins(h){ if (!h.from || !h.to) return 0; const [a,b] = h.from.split(':').map(Number), [c,d] = h.to.split(':').map(Number); return Math.max(0, c*60 + d - a*60 - b); }
+const fmtH = m => m ? Math.floor(m/60) + ':' + String(m%60).padStart(2,'0') : '–';
+function lateProjectTasks(){
+  const out = [];
+  state.projects.forEach(p => {
+    const t = tasksTab(p); if (!t) return;
+    const sc = statusColOf(t), tc = textColOf(t);
+    t.rows.forEach(r => {
+      if (!r[tc] || (sc && r[sc] === 'בוצע')) return;
+      const d = dueOf(p, r); if (d && d < today()) out.push({p, t, r, d, text:r[tc], owner:r.owner || '', sc});
+    });
+  });
+  return out.sort((a,b) => a.d - b.d);
+}
+const missedCount = () => state.weekly.missed.length + lateProjectTasks().length;
+
+let wk = null;
+function renderWeekly(){
+  const W = state.weekly, cur = isoDate(weekStart(today()));
+  if (!wk) wk = cur;
+  const start = parseDate(wk), end = new Date(start); end.setDate(end.getDate() + 6);
+  const done = W.done[wk] || {}; let total = 0;
+  const cols = WDAYS.map((name, i) => {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const h = hrsOf(W, wk, i), m = mins(h); total += m;
+    const tasks = W.tasks.filter(t => t.day === i && (t.created || wk) <= wk).sort((a,b) => (a.from || '99').localeCompare(b.from || '99'));
+    return `<div class="wday ${i===6?'sat':''} ${isoDate(d)===isoDate(today())?'today':''}">
+      <h4>יום ${name}<small>${hebDate(d,false)} · ${d.getDate()}/${d.getMonth()+1}</small></h4>
+      <div class="whours">עבודה: <input type="time" data-whour="${i}:from" value="${h.from}"> – <input type="time" data-whour="${i}:to" value="${h.to}"> <b>${fmtH(m)}</b></div>
+      ${tasks.map(t => { const dn = !!done[t.id], late = !dn && d < today();
+        return `<div class="wt ${dn?'done':late?'late':''}"><input type="checkbox" data-wdone="${t.id}" ${dn?'checked':''} title="סימון: בוצע השבוע">
+          <div class="wtt" data-wact="edit" data-wid="${t.id}">${t.from ? `<b>${t.from}${t.to ? '–' + t.to : ''}</b> ` : ''}${esc(t.title)}${t.notes ? `<div class="hint">${esc(t.notes)}</div>` : ''}</div></div>`; }).join('')}
+      <button class="btn small" data-wact="add" data-wday="${i}">+ מטלה</button>
+    </div>`;
+  }).join('');
+  $('#main').innerHTML = `
+    <div class="topbar"><h2>🗓 מערכת שבועית</h2><span class="saved" id="savedMsg">✓ נשמר</span>
+      <span class="hint">סה"כ שעות עבודה בשבוע: <b>${fmtH(total)}</b></span></div>
+    <div class="toolbar">
+      <button class="btn" data-wact="prev">→ שבוע קודם</button>
+      <button class="btn" data-wact="now">השבוע</button>
+      <button class="btn" data-wact="next">שבוע הבא ←</button>
+      <h3 style="margin:0 10px;font-size:17px">${hebDate(start,false)} – ${hebDate(end,false)} <span class="hint" style="font-weight:400">· ${gregDate(start)} – ${gregDate(end)}</span></h3>
+      <span style="flex:1"></span>
+      <button class="btn primary" data-wact="add" data-wday="0">+ מטלה שבועית</button>
+      <button class="btn small" data-wact="defhours">שמירת שעות השבוע כברירת מחדל</button>
+    </div>
+    <p class="hint" style="margin-top:0">סמנו ✓ ליד מטלה שבוצעה והיא תצבע בירוק. בסוף השבוע הצבעים מתאפסים, ומטלה שלא סומנה עוברת ל"📌 לא בוצעו". מטלה בצהוב: היום שלה עבר ועוד לא בוצעה.</p>
+    <div class="calwrap"><div class="wgrid">${cols}</div></div>`;
+}
+
+function weeklyDialog(t, day){
+  const W = state.weekly, isNew = !t;
+  t = t || {day:day ?? 0, from:'', to:'', title:'', notes:''};
+  dialog(`<h3>${isNew ? 'מטלה שבועית חדשה' : 'עריכת מטלה שבועית'}</h3>
+    <div class="field"><label>המטלה</label><input name="ttl" required value="${esc(t.title)}"></div>
+    <div class="hint" style="margin-bottom:4px">${isNew ? 'ימים (אפשר לסמן כמה)' : 'יום'}</div>
+    <div class="chips" style="margin-bottom:10px">${WDAYS.map((n,i) => `<label class="chip"><input type="${isNew?'checkbox':'radio'}" name="dd" value="${i}" ${i===t.day?'checked':''}>${n}</label>`).join('')}</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>משעה</label><input type="time" name="tfrom" value="${t.from || ''}"></div>
+      <div class="field"><label>עד שעה</label><input type="time" name="tto" value="${t.to || ''}"></div></div>
+    <div class="field"><label>הערות</label><input name="tnotes" value="${esc(t.notes || '')}"></div>
+    ${isNew ? '' : '<label><input type="checkbox" name="tdel"> מחיקת המטלה</label>'}`,
+  (f) => {
+    if (!isNew && f.tdel.checked){
+      if (!confirm('למחוק את המטלה מהמערכת?')) return false;
+      W.tasks = W.tasks.filter(x => x !== t); return;
+    }
+    const title = f.ttl.value.trim(), days = [...f.querySelectorAll('[name=dd]:checked')].map(x => +x.value);
+    if (!title) return false;
+    if (!days.length){ alert('צריך לבחור יום'); return false; }
+    const data = {title, from:f.tfrom.value, to:f.tto.value, notes:f.tnotes.value.trim()};
+    if (isNew) days.forEach(d => W.tasks.push({id:uid(), day:d, created:isoDate(weekStart(today())), ...data}));
+    else Object.assign(t, data, {day:days[0]});
+  });
+}
+
+function weeklyAct(t){
+  const W = state.weekly, a = t.dataset.wact;
+  if (a === 'add') weeklyDialog(null, +t.dataset.wday);
+  else if (a === 'edit') weeklyDialog(W.tasks.find(x => x.id === t.dataset.wid));
+  else if (a === 'prev' || a === 'next' || a === 'now'){
+    if (a === 'now') wk = isoDate(weekStart(today()));
+    else { const d = parseDate(wk); d.setDate(d.getDate() + (a === 'next' ? 7 : -7)); wk = isoDate(d); }
+    render();
+  }
+  else if (a === 'defhours'){ for (let i = 0; i < 7; i++) W.hoursDefault[i] = hrsOf(W, wk, i); save(); alert('השעות של השבוע הזה נשמרו כברירת מחדל לשבועות הבאים.'); }
+  else if (a === 'mdone'){ W.missed = W.missed.filter(x => x.id !== t.dataset.wid); save(); render(); }
+  else if (a === 'mdel'){ if (confirm('להסיר מהרשימה בלי לסמן כבוצע?')){ W.missed = W.missed.filter(x => x.id !== t.dataset.wid); save(); render(); } }
+  else if (a === 'pdone'){
+    const p = state.projects.find(x => x.id === t.dataset.pid), tab = p && p.tabs.find(x => x.id === t.dataset.tid), r = tab && tab.rows.find(x => x.id === t.dataset.rid);
+    const sc = tab && statusColOf(tab); if (r && sc){ r[sc] = 'בוצע'; save(); render(); }
+  }
+}
+
+function renderMissed(){
+  const W = state.weekly, late = lateProjectTasks();
+  $('#main').innerHTML = `
+    <div class="topbar"><h2>📌 מטלות שלא בוצעו</h2><span class="saved" id="savedMsg">✓ נשמר</span></div>
+    <div class="card"><h3>מהמערכת השבועית (${W.missed.length})</h3>
+      ${W.missed.length ? W.missed.slice().sort((a,b) => a.week.localeCompare(b.week)).map(m => `<div class="mrow">
+        <div class="what"><b>${esc(m.title)}</b><div class="hint">יום ${WDAYS[m.day]}${m.from ? ' ' + m.from : ''} · שבוע של ${fmtDate(parseDate(m.week))}</div></div>
+        ${m.times > 1 ? `<span class="badge b-bad">לא בוצעה ${m.times} שבועות</span>` : ''}
+        <button class="btn small" data-wact="mdone" data-wid="${m.id}">✓ בוצע</button>
+        <button class="btn small danger" data-wact="mdel" data-wid="${m.id}" title="הסרה">🗑</button></div>`).join('')
+        : '<div class="empty">אין מטלות שבועיות שלא בוצעו 👍</div>'}
+    </div>
+    <div class="card"><h3>מהפרויקטים: עבר תאריך היעד ולא בוצעו (${late.length})</h3>
+      ${late.length ? late.map(u => `<div class="mrow">
+        <div class="what"><b>${esc(u.text)}</b><div class="hint">${esc(u.p.name)} · יעד: ${fmtDate(u.d)}${u.owner ? ' · ' + esc(u.owner) : ''}</div></div>
+        <button class="btn small" data-goto="${u.p.id}" data-gtab="${u.t.id}">פתיחה בפרויקט</button>
+        ${u.sc ? `<button class="btn small" data-wact="pdone" data-pid="${u.p.id}" data-tid="${u.t.id}" data-rid="${u.r.id}">✓ בוצע</button>` : ''}</div>`).join('')
+        : '<div class="empty">אין מטלות פרויקט באיחור 👍</div>'}
+      <p class="hint">הרשימה הזו מתעדכנת לבד מכל הפרויקטים. סימון "בוצע" כאן משנה את הסטטוס בפרויקט עצמו.</p>
+    </div>`;
+}
+
 /* ===================== לוח שנה ===================== */
 function hebPickDialog(onPick, initial){
   const h = hebParts(initial || today());
@@ -848,8 +1008,8 @@ function render(){
   renderSidebar();
   const scroll = window.scrollY;
   const p = proj();
-  hideAC();
-  if (state.current === 'calendar') renderCalendar(); else if (state.current === 'contacts') renderContacts(); else if (!p) renderHome(); else renderProject(p);
+  hideAC(); rollWeek();
+  if (state.current === 'weekly') renderWeekly(); else if (state.current === 'missed') renderMissed(); else if (state.current === 'calendar') renderCalendar(); else if (state.current === 'contacts') renderContacts(); else if (!p) renderHome(); else renderProject(p);
   $('#dateMode').value = state.dateMode || 'both';
   document.querySelectorAll('td textarea').forEach(autosize);
   if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
@@ -863,6 +1023,9 @@ function renderSidebar(){
   $('#masterBtn').classList.toggle('active', state.current === 'master');
   $('#calBtn').classList.toggle('active', state.current === 'calendar');
   $('#contactsBtn').classList.toggle('active', state.current === 'contacts');
+  $('#weeklyBtn').classList.toggle('active', state.current === 'weekly');
+  $('#missedBtn').classList.toggle('active', state.current === 'missed');
+  { const n = missedCount(); $('#missedBadge').textContent = n ? ' (' + n + ')' : ''; }
   $('#projList').innerHTML = state.projects.map(p => `
     <button class="proj ${p.id===state.current?'active':''}" data-proj="${p.id}">
       ${esc(p.name)}<small>${p.date ? fmtDate(parseDate(p.date)) : 'ללא תאריך'}</small>
@@ -1246,10 +1409,13 @@ function importJson(file){
 
 /* ===================== אירועים ===================== */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-ccard],[data-ccat],[data-delcontact],#contactsBtn,[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
+  const t = e.target.closest('[data-wact],#weeklyBtn,#missedBtn,[data-ccard],[data-ccat],[data-delcontact],#contactsBtn,[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
   if (!t) return;
   if (t.id === 'homeBtn'){ state.current = null; save(); render(); return; }
   if (t.id === 'calBtn'){ state.current = 'calendar'; save(); render(); return; }
+  if (t.id === 'weeklyBtn'){ state.current = 'weekly'; save(); render(); return; }
+  if (t.id === 'missedBtn'){ state.current = 'missed'; save(); render(); return; }
+  if (t.dataset.wact){ weeklyAct(t); return; }
   if (t.id === 'contactsBtn'){ state.current = 'contacts'; save(); render(); return; }
   if (t.dataset.ccard){ contactCard(t.dataset.ccard); return; }
   if (t.dataset.ccat !== undefined){ cfilter.cat = t.dataset.ccat; render(); return; }
@@ -1334,6 +1500,15 @@ document.addEventListener('change', (e) => {
     const p = state.projects.find(x => x.id === el.dataset.link);
     if (el.checked) linkProject(p); else p.linked = false;
     save(); render(); return;
+  }
+  if (el.dataset.wdone){
+    const D = state.weekly.done[wk] = state.weekly.done[wk] || {};
+    if (el.checked) D[el.dataset.wdone] = true; else delete D[el.dataset.wdone];
+    save(); render(); return;
+  }
+  if (el.dataset.whour){
+    const [i,k] = el.dataset.whour.split(':'), W = state.weekly, o = W.hoursWeek[wk] = W.hoursWeek[wk] || {};
+    o[i] = o[i] || hrsOf(W, wk, i); o[i][k] = el.value; save(); render(); return;
   }
   if (el.dataset.contact && el.dataset.cfield === 'category'){ later(); return; }
   if (el.id === 'calProj'){ cal.proj = el.value; render(); return; }
