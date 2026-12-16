@@ -80,6 +80,10 @@ input[type=search]{width:190px}
 .t[data-v="1"]{background:var(--ok-l);color:var(--ok);border-color:#a9dcbd}
 .t[data-v="0"]{background:var(--bad-l);color:var(--bad);border-color:#efb3b3}
 .t .g{font-weight:800;width:1em;text-align:center}
+.t .m{font-size:12px;opacity:.85}
+.t.cf{outline:2px solid #e8a33d;outline-offset:1px}
+.it .src{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.it .src.cf{color:var(--warn);font-weight:600}
 .li .note{padding:5px 9px;font-size:14px}
 .li .edit{border:1px solid var(--line);background:#fff;border-radius:8px;height:32px;width:34px}
 .li .edit:hover{border-color:var(--accent)}
@@ -218,10 +222,60 @@ function stats(r){
   r.comps.forEach(p=>c[status(p.id)]++); c.total=r.comps.length; return c;
 }
 function touch(id){ rec(id).ts=Date.now(); save(); }
+/* מקור כל בדיקה: 'a' = אוטומטי (סוכן הרשת), 'm' = ידני. נתונים ישנים בלי מקור נחשבים ידניים. */
+function srcOf(d,k){ return (d.src&&d.src[k])||(d[k]!==undefined?'m':''); }
+function conflictOf(d,k){
+  const a=d.auto&&d.auto[k];
+  if(!a||d[k]===undefined||srcOf(d,k)!=='m') return false;
+  return a.ts>((d.at&&d.at[k])||0) && a.v!==d[k];   /* בדיקה אוטומטית חדשה יותר מהסימון הידני ושונה ממנו */
+}
+function setManual(id,k,v){
+  const d=rec(id);
+  if(v===undefined){ delete d[k]; if(d.src) delete d.src[k]; if(d.at) delete d.at[k]; }
+  else { d[k]=v; (d.src=d.src||{})[k]='m'; (d.at=d.at||{})[k]=Date.now(); }
+}
+function setAuto(d,k,v,ts){
+  if(v===null){ if(d.auto) delete d.auto[k]; if(srcOf(d,k)==='a'){ delete d[k]; delete d.src[k]; delete d.at[k]; } return; }
+  (d.auto=d.auto||{})[k]={v,ts};
+  if(srcOf(d,k)!=='m'){ d[k]=v; (d.src=d.src||{})[k]='a'; (d.at=d.at||{})[k]=ts; }
+}
+function srcText(d,k){
+  const s=srcOf(d,k), at=d.at&&d.at[k], a=d.auto&&d.auto[k];
+  if(conflictOf(d,k)) return `⚠ סתירה: סימון ידני (${fmt(at)}) מול בדיקה אוטומטית חדשה יותר: ${a.v===1?'תקין':'תקול'} (${fmt(a.ts)})`;
+  if(s==='a') return `🤖 נבדק אוטומטית · ${fmt(at)}`;
+  if(s==='m') return `✋ סומן ידנית${at?' · '+fmt(at):''}`;
+  return '';
+}
 function fmt(ts){ return ts? new Date(ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}) : 'טרם עודכן'; }
 function shortName(id){ return id.replace(/^LAB-/,''); }
 function chipHtml(k,n){ return `<span class="chip ${STAT[k].c}">${n!==undefined?n+' ':''}${STAT[k].t}</span>`; }
 let tt; function toast(m){ let t=$('#toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.setAttribute('role','status'); t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;font-size:14px'; document.body.appendChild(t);} t.textContent=m; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2600); }
+
+
+/* ===== בדיקת רשת אוטומטית (דורש את סוכן הרשת agent.py) ===== */
+const AGENT = 'http://localhost:8765';
+async function runScan(comps,btn){
+  const ids=comps.map(p=>p.id);
+  if(!ids.length){ toast('אין מחשבים לבדיקה'); return; }
+  const label=btn.textContent; btn.disabled=true; btn.textContent='בודק…';
+  try{
+    const res=await fetch(AGENT+'/scan?hosts='+encodeURIComponent(ids.join(',')),{cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    const {results}=await res.json();
+    let up=0,down=0; const ts=Date.now();
+    ids.forEach(id=>{
+      const d=rec(id);
+      if(results[id]){ setAuto(d,'power',1,ts); setAuto(d,'network',1,ts); up++; }
+      else { setAuto(d,'network',0,ts); setAuto(d,'power',null,ts); down++; }
+    });
+    save(); render();
+    const cf=ids.filter(id=>ITEMS.some(i=>conflictOf(S.data[id]||{},i.k))).length;
+    toast(`הבדיקה הסתיימה: ${up} ענו, ${down} לא ענו`+(cf?` · ${cf} סתירות מול סימון ידני (⚠)`:''));
+  }catch(e){
+    btn.disabled=false; btn.textContent=label;
+    toast('אין חיבור לסוכן הרשת. ודא ש-start-agent.bat פועל במחשב הזה.');
+  }
+}
 
 /* ===== ניתוב ===== */
 function go(tab,roomId){ V.tab=tab; if(roomId!==undefined) V.room=roomId; V.edit=false; saveView(); render(); window.scrollTo(0,0); }
@@ -239,6 +293,7 @@ function renderOverview(){
   S.rooms.forEach(r=>{const s=stats(r); for(const k in tot) tot[k]+=s[k];});
   $('#main').innerHTML=`
    <div class="row"><div><h2>כל החדרים</h2><p class="sub">${S.rooms.length} חדרים · ${tot.total} מחשבים. לחץ על חדר כדי לראות את כל המחשבים שבו.</p></div><span class="spacer"></span>
+   <button class="btn" id="scanAll">🔍 בדוק רשת</button>
    <button class="btn" id="addRoom">+ הוסף חדר</button></div>
    <div class="summary">${['ok','part','warn','bad','none'].map(k=>chipHtml(k,tot[k])).join('')}</div>
    <div class="grid">${S.rooms.map(r=>{const s=stats(r),pc=k=>(s[k]/s.total*100)||0;return `
@@ -248,6 +303,7 @@ function renderOverview(){
        <div class="chips"><span class="chip s-none">${s.total} מחשבים</span>${['ok','bad','warn'].filter(k=>s[k]).map(k=>chipHtml(k,s[k])).join('')}${s.none?chipHtml('none',s.none):''}</div>
      </button>`}).join('')}</div>`;
   document.querySelectorAll('.room').forEach(b=>b.onclick=()=>go('rooms',b.dataset.room));
+  $('#scanAll').onclick=()=>runScan(S.rooms.flatMap(x=>x.comps),$('#scanAll'));
   $('#addRoom').onclick=()=>{
     const name=prompt('שם החדר החדש (למשל: חדר מחשבים F):'); if(!name||!name.trim()) return;
     const letter=prompt('אות/קוד לחדר, באנגלית (לשמות המחשבים, למשל F):', name.trim().slice(-1).toUpperCase()); if(!letter||!letter.trim()) return;
@@ -286,11 +342,13 @@ function renderRoom(){
      <input type="search" id="q" placeholder="חיפוש מחשב או הערה" aria-label="חיפוש">
      <span class="spacer"></span>
      <span id="mapTools"></span>
+     <button class="btn" id="scanRoom">🔍 בדוק רשת</button>
      <button class="btn" id="addPc">+ הוסף מחשב</button>
    </div>
    <div id="content"></div>`;
   $('#flt').value=V.filter; $('#q').value=V.q;
   $('#backBtn').onclick=()=>go('rooms',null);
+  $('#scanRoom').onclick=()=>runScan(r.comps,$('#scanRoom'));
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{V.mode=b.dataset.mode;V.edit=false;saveView();renderRoom();});
   $('#flt').onchange=e=>{V.filter=e.target.value;saveView();refresh();};
   $('#q').oninput=e=>{V.q=e.target.value;refresh();};
@@ -324,11 +382,14 @@ let curZoom=1;
 function togHtml(id,i){
   const v=(S.data[id]||{})[i.k]; const g=v===1?'✓':v===0?'✗':'–';
   const txt=v===1?'תקין':v===0?'תקול':'לא נבדק';
-  return `<button class="t" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt} (לחץ להחלפה)" aria-label="${i.q}: ${txt}"><span class="g">${g}</span>${i.s}</button>`;
+  const d=S.data[id]||{}, cf=conflictOf(d,i.k), s=srcOf(d,i.k);
+  const mk=cf?'⚠':s==='a'?'🤖':s==='m'?'✋':'';
+  const tip=srcText(d,i.k);
+  return `<button class="t${cf?' cf':''}" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt}${tip?' | '+tip:''} (לחץ להחלפה)" aria-label="${i.q}: ${txt}${tip?'. '+tip:''}"><span class="g">${g}</span>${i.s}<span class="m">${mk}</span></button>`;
 }
 function drawList(r,list){
   $('#content').innerHTML = list.length? `<div class="list">
-    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק)</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span></div>
+    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span></div>
     ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
       <span class="nm">${p.id}</span>
       <span class="tg">${ITEMS.map(i=>togHtml(p.id,i)).join('')}</span>
@@ -338,7 +399,7 @@ function drawList(r,list){
     </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
   document.querySelectorAll('.t').forEach(b=>b.onclick=()=>{
     const d=rec(b.dataset.id),k=b.dataset.k,cur=d[k];
-    if(cur===undefined) d[k]=1; else if(cur===1) d[k]=0; else delete d[k];
+    setManual(b.dataset.id,k,cur===undefined?1:cur===1?0:undefined);
     touch(b.dataset.id); refresh();
   });
   document.querySelectorAll('.note').forEach(inp=>inp.onchange=()=>{
@@ -389,17 +450,17 @@ function drawDlg(){
         <button data-k="${i.k}" data-v="1" aria-pressed="${d[i.k]===1}">✓ תקין</button>
         <button data-k="${i.k}" data-v="0" aria-pressed="${d[i.k]===0}">✗ תקול</button>
         <button data-k="${i.k}" data-v="" aria-pressed="${d[i.k]===undefined}">לא נבדק</button>
-      </span></div>`).join('')+`
+      </span><span class="src${conflictOf(d,i.k)?' cf':''}">${srcText(d,i.k)}</span></div>`).join('')+`
     <div><label for="dnote" style="font-weight:600">הערה / תקלה נוספת</label>
     <textarea id="dnote" placeholder="למשל: מסך מהבהב, חסר כבל חשמל, רמקול לא עובד…">${esc(d.note)}</textarea></div>
     <div class="row"><button class="btn sm" id="allOk">✓ סמן הכל תקין</button><button class="btn sm" id="clr">נקה בדיקות</button><span class="ts">עודכן: ${fmt(d.ts)}</span></div>`;
   $('#dlgBody').querySelectorAll('.segs button').forEach(b=>b.onclick=()=>{
-    const dd=rec(id); if(b.dataset.v==='') delete dd[b.dataset.k]; else dd[b.dataset.k]=+b.dataset.v;
+    setManual(id,b.dataset.k,b.dataset.v===''?undefined:+b.dataset.v);
     touch(id); drawDlg(); bg();
   });
   $('#dnote').oninput=e=>{ const dd=rec(id),v=e.target.value; if(v.trim()) dd.note=v; else delete dd.note; touch(id); $('#dlgStatus').innerHTML=chipHtml(status(id)); bg(); };
-  $('#allOk').onclick=()=>{ const dd=rec(id); ITEMS.forEach(i=>dd[i.k]=1); touch(id); drawDlg(); bg(); };
-  $('#clr').onclick=()=>{ const dd=rec(id); ITEMS.forEach(i=>delete dd[i.k]); touch(id); drawDlg(); bg(); };
+  $('#allOk').onclick=()=>{ ITEMS.forEach(i=>setManual(id,i.k,1)); touch(id); drawDlg(); bg(); };
+  $('#clr').onclick=()=>{ ITEMS.forEach(i=>setManual(id,i.k,undefined)); touch(id); drawDlg(); bg(); };
 }
 function bg(){ if(V.tab==='rooms'&&V.room) refresh(); else if(V.tab==='issues') renderIssues(); else if(V.tab==='rooms') renderOverview(); }
 function siblings(){ const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); return r?r.comps.map(p=>p.id):[curId]; }

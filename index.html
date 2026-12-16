@@ -1044,7 +1044,7 @@ const later = () => setTimeout(render, 0);
 function renderRooms(){
   const m = $('#main');
   if (m.querySelector('#roomsFrame')) return; /* לא לטעון מחדש בכל רינדור, כדי לא לאבד מצב */
-  m.innerHTML = '<iframe id="roomsFrame" src="computer-rooms.html" title="חדרי מחשבים" style="width:100%;height:calc(100vh - 44px);border:0;border-radius:12px;background:#fff"></iframe>';
+  m.innerHTML = '<iframe id="roomsFrame" src="computer-rooms.html" title="חדרי מחשבים" allow="local-network-access; loopback-network" style="width:100%;height:calc(100vh - 44px);border:0;border-radius:12px;background:#fff"></iframe>';
 }
 
 function renderSidebar(){
