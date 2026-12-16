@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>חדרי מחשבים</title>
+<style>
+:root{
+  --bg:#f1f4f9; --card:#fff; --ink:#1d2733; --muted:#5d6b7c; --line:#d9e0ea;
+  --accent:#3a78b5; --accent-d:#2c5f94; --accent-l:#e6f0fa;
+  --ok:#1f8a4c; --ok-l:#e3f5ea; --bad:#c93a3a; --bad-l:#fbe7e7;
+  --warn:#b8690a; --warn-l:#fff0db; --part:#2c5f94; --part-l:#e6f0fa;
+  --none:#6b7686; --none-l:#eceff3;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Heebo,Arial,sans-serif;font-size:16px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+.hdr{background:var(--accent);color:#fff;padding:0 16px}
+.hdr-in{max-width:1400px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-height:56px}
+.hdr h1{margin:0;font-size:20px;font-weight:700}
+.hdr a.back{color:#fff;text-decoration:none;opacity:.9;border:1px solid rgba(255,255,255,.5);padding:4px 12px;border-radius:999px;font-size:14px}
+.hdr a.back:hover{background:rgba(255,255,255,.15)}
+.tabs{display:flex;gap:4px;margin-inline-start:auto;flex-wrap:wrap}
+.tab{background:transparent;border:0;color:#fff;padding:16px 14px;font-weight:600;border-bottom:3px solid transparent;opacity:.85}
+.tab[aria-selected=true]{border-bottom-color:#fff;opacity:1}
+.tab:hover{opacity:1}
+main{max-width:1400px;margin:0 auto;padding:20px 16px 60px}
+h2{margin:0 0 4px;font-size:22px}
+.sub{color:var(--muted);margin:0 0 16px}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 14px;font-weight:600}
+.btn:hover{border-color:var(--accent);color:var(--accent-d)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent-d);color:#fff}
+.btn.danger{color:var(--bad)}
+.btn.on{background:var(--accent-l);border-color:var(--accent);color:var(--accent-d)}
+.btn.sm{padding:3px 10px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+
+/* overview */
+.summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600;white-space:nowrap}
+.s-ok{background:var(--ok-l);color:var(--ok)}
+.s-bad{background:var(--bad-l);color:var(--bad)}
+.s-warn{background:var(--warn-l);color:var(--warn)}
+.s-part{background:var(--part-l);color:var(--part)}
+.s-none{background:var(--none-l);color:var(--none)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.room{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;text-align:start;display:block;width:100%;transition:box-shadow .15s,transform .15s}
+.room:hover{box-shadow:0 6px 18px rgba(30,60,100,.12);transform:translateY(-2px);border-color:var(--accent)}
+.room b{font-size:18px;display:block}
+.room small{color:var(--muted);display:block;min-height:1.4em}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--none-l);margin:12px 0 10px}
+.bar i{display:block;height:100%}
+.bar .b-ok{background:#2fb36a}.bar .b-part{background:#6aa5dc}.bar .b-warn{background:#e8a33d}.bar .b-bad{background:#e05555}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+
+/* room view */
+.bar-tools{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 14px;font-weight:600}
+.seg button+button{border-inline-start:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+input[type=search],input[type=text],textarea,select{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:#fff;width:100%}
+input[type=search]{width:190px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--muted);margin:0 0 10px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:5px;vertical-align:-1px}
+
+/* list */
+.list{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.li{display:grid;grid-template-columns:150px auto 1fr 112px 38px;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.li:first-child{border-top:0}
+.li.head{background:#f6f8fb;font-size:13px;color:var(--muted);font-weight:700}
+.li .nm{font-weight:700;direction:ltr;text-align:right;font-size:14px}
+.tg{display:flex;gap:6px;flex-wrap:wrap}
+.t{border:1px solid var(--line);background:var(--none-l);color:var(--none);border-radius:8px;min-width:82px;padding:4px 8px;font-size:14px;font-weight:600;display:inline-flex;gap:6px;justify-content:center;align-items:center}
+.t[data-v="1"]{background:var(--ok-l);color:var(--ok);border-color:#a9dcbd}
+.t[data-v="0"]{background:var(--bad-l);color:var(--bad);border-color:#efb3b3}
+.t .g{font-weight:800;width:1em;text-align:center}
+.li .note{padding:5px 9px;font-size:14px}
+.li .edit{border:1px solid var(--line);background:#fff;border-radius:8px;height:32px;width:34px}
+.li .edit:hover{border-color:var(--accent)}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+
+/* map (like the screenshot) */
+.mapwrap{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:auto;max-height:78vh}
+.canvas{position:relative;direction:ltr;
+  background:
+   linear-gradient(135deg,rgba(255,255,255,.55) 25%,transparent 25%) 0 0/260px 260px,
+   repeating-linear-gradient(135deg,#eef2f8 0 90px,#dfe8f4 90px 180px,#cfdff0 180px 230px,#eef2f8 230px 320px);
+  transform-origin:0 0}
+.pc{position:absolute;width:calc(var(--z)*86px);height:calc(var(--z)*64px);background:none;border:0;padding:0;touch-action:none}
+.pc .scr{position:absolute;left:0;right:0;top:0;height:calc(var(--z)*46px);border:2px solid #fff;outline:1px solid #3a78b5;background:linear-gradient(#050505,#5c5c5c);box-shadow:0 2px 5px rgba(0,0,0,.25)}
+.pc .base{position:absolute;left:-2px;right:-2px;top:calc(var(--z)*44px);height:calc(var(--z)*6px);background:#3a78b5;transition:background .15s}
+.pc .lbl{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--z)*43px);background:#fff;border:1px solid #b9c3d0;padding:0 4px;font-size:calc(var(--z)*10px);line-height:1.25;white-space:nowrap;color:#333;font-family:Consolas,monospace;z-index:2}
+.pc .bd{position:absolute;top:calc(var(--z)*-7px);right:calc(var(--z)*-7px);width:calc(var(--z)*20px);height:calc(var(--z)*20px);border-radius:50%;background:#8a94a3;color:#fff;font-size:calc(var(--z)*12px);font-weight:800;display:flex;align-items:center;justify-content:center;border:2px solid #fff;z-index:3}
+.pc.st-ok .base{background:#2fb36a}.pc.st-ok .bd{background:#1f8a4c}
+.pc.st-bad .base{background:#e05555}.pc.st-bad .bd{background:#c93a3a}
+.pc.st-warn .base{background:#e8a33d}.pc.st-warn .bd{background:#b8690a}
+.pc.st-part .base{background:#6aa5dc}.pc.st-part .bd{background:#2c5f94}
+.pc.st-none .base{background:#3a78b5}.pc.st-none .bd{display:none}
+.pc:hover .scr{outline-width:3px}
+.pc.teacher .scr{background:linear-gradient(#0b1a3a,#40548a)}
+.edit-mode .pc{cursor:grab;outline:1px dashed #3a78b5}
+.edit-mode .pc.drag{cursor:grabbing;z-index:9;opacity:.85}
+.hint{background:var(--warn-l);color:var(--warn);border-radius:8px;padding:6px 12px;margin-bottom:10px;font-size:14px}
+
+/* dialog */
+dialog{border:0;border-radius:16px;padding:0;width:min(520px,94vw);box-shadow:0 20px 60px rgba(0,0,0,.35);color:var(--ink)}
+dialog::backdrop{background:rgba(15,30,50,.5)}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 18px;background:var(--accent-l);border-bottom:1px solid var(--line)}
+.dh b{font-size:18px;direction:ltr}
+.dh .x{margin-inline-start:auto;border:0;background:transparent;font-size:22px;line-height:1;padding:4px 8px;border-radius:8px}
+.dh .x:hover{background:#fff}
+.db{padding:16px 18px;display:grid;gap:12px}
+.it{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.it .q{font-weight:600}
+.segs{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.segs button{border:0;background:#fff;padding:6px 12px;font-size:14px;font-weight:600}
+.segs button+button{border-inline-start:1px solid var(--line)}
+.segs button[aria-pressed=true][data-v="1"]{background:var(--ok);color:#fff}
+.segs button[aria-pressed=true][data-v="0"]{background:var(--bad);color:#fff}
+.segs button[aria-pressed=true][data-v=""]{background:var(--none);color:#fff}
+textarea{min-height:84px;resize:vertical}
+.df{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+.ts{font-size:13px;color:var(--muted)}
+
+/* issues */
+.group{margin-bottom:18px}
+.group h3{margin:0 0 6px;font-size:17px}
+
+@media (max-width:820px){
+  .li{grid-template-columns:1fr auto;grid-template-areas:"nm st" "tg tg" "note note"}
+  .li.head{display:none}
+  .li .nm{grid-area:nm}.li .tg{grid-area:tg}.li .note{grid-area:note}.li .stc{grid-area:st;justify-self:end}
+  .li .edit{display:none}
+  .tabs{margin-inline-start:0;width:100%}
+  .tab{padding:10px 12px}
+  input[type=search]{width:140px}
+}
+@media print{.hdr,.bar-tools,.btn{display:none}}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="hdr-in">
+  <h1>חדרי מחשבים</h1>
+  <a class="back" id="backLink" href="./">→ חזרה לפרויקטים</a>
+  <nav class="tabs" role="tablist" aria-label="תצוגות">
+    <button class="tab" role="tab" data-tab="rooms">חדרים</button>
+    <button class="tab" role="tab" data-tab="issues">תקלות והערות</button>
+    <button class="tab" role="tab" data-tab="data">גיבוי ונתונים</button>
+  </nav>
+</div></header>
+<main id="main"></main>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="dh"><b id="dlgTitle"></b><span id="dlgStatus"></span><button class="x" id="dlgX" aria-label="סגור">×</button></div>
+  <div class="db" id="dlgBody"></div>
+  <div class="df">
+    <button class="btn" id="dlgPrev">→ הקודם</button>
+    <button class="btn" id="dlgNext">הבא ←</button>
+    <span class="spacer"></span>
+    <button class="btn danger sm" id="dlgDel">מחק מחשב</button>
+    <button class="btn primary" id="dlgDone">סגור</button>
+  </div>
+</dialog>
+
+<script>
+try{ if(window.self!==window.top){ const b=document.getElementById("backLink"); if(b) b.style.display="none"; } }catch(e){}
+/* ===== נתונים ראשוניים: פריסת החדרים נלקחה מקבצי ה-pub ===== */
+const DEFAULT_ROOMS = [{"id":"A","name":"חדר מחשבים A","sub":"קומה 1","comps":[{"id":"LAB-A-01","x":85.2,"y":184.3},{"id":"LAB-A-02","x":137.2,"y":184.3},{"id":"LAB-A-03","x":191.1,"y":184.3},{"id":"LAB-A-04","x":244.2,"y":182.0},{"id":"LAB-A-05","x":298.8,"y":184.3},{"id":"LAB-A-06","x":350.7,"y":184.3},{"id":"LAB-A-07","x":404.7,"y":184.3},{"id":"LAB-A-08","x":404.7,"y":121.8},{"id":"LAB-A-09","x":350.7,"y":121.8},{"id":"LAB-A-10","x":302.6,"y":121.8},{"id":"LAB-A-11","x":248.0,"y":119.6},{"id":"LAB-A-12","x":194.9,"y":121.8},{"id":"LAB-A-13","x":140.9,"y":121.8},{"id":"LAB-A-14","x":90.3,"y":122.8},{"id":"LAB-A-15","x":89.0,"y":84.7},{"id":"LAB-A-16","x":140.9,"y":84.7},{"id":"LAB-A-17","x":194.9,"y":84.7},{"id":"LAB-A-18","x":248.0,"y":82.4},{"id":"LAB-A-19","x":302.6,"y":84.7},{"id":"LAB-A-20","x":354.5,"y":84.7},{"id":"LAB-A-21","x":408.4,"y":84.7},{"id":"LAB-A-22","x":408.4,"y":22.3},{"id":"LAB-A-23","x":354.5,"y":22.3},{"id":"LAB-A-24","x":302.6,"y":22.3},{"id":"LAB-A-25","x":248.0,"y":20.0},{"id":"LAB-A-26","x":194.9,"y":22.3},{"id":"LAB-A-27","x":140.9,"y":22.3},{"id":"LAB-A-28","x":89.0,"y":22.3},{"id":"LAB-A-TEACHER","x":40.0,"y":147.2}]},{"id":"B","name":"חדר מחשבים B","sub":"קראון חיצוני","comps":[{"id":"LAB-B-01","x":372.0,"y":22.0},{"id":"LAB-B-02","x":327.4,"y":20.7},{"id":"LAB-B-03","x":287.2,"y":20.7},{"id":"LAB-B-04","x":245.1,"y":20.0},{"id":"LAB-B-05","x":203.8,"y":22.3},{"id":"LAB-B-06","x":162.4,"y":22.3},{"id":"LAB-B-07","x":122.1,"y":22.3},{"id":"LAB-B-08","x":80.2,"y":22.3},{"id":"LAB-B-09","x":40.0,"y":22.3},{"id":"LAB-B-10","x":43.8,"y":68.4},{"id":"LAB-B-11","x":84.0,"y":68.4},{"id":"LAB-B-12","x":126.0,"y":68.4},{"id":"LAB-B-13","x":166.2,"y":68.4},{"id":"LAB-B-14","x":207.6,"y":68.4},{"id":"LAB-B-15","x":248.9,"y":66.2},{"id":"LAB-B-16","x":291.1,"y":66.9},{"id":"LAB-B-17","x":291.1,"y":100.4},{"id":"LAB-B-18","x":248.9,"y":99.7},{"id":"LAB-B-19","x":207.6,"y":101.9},{"id":"LAB-B-20","x":166.2,"y":101.9},{"id":"LAB-B-TEACHER","x":404.2,"y":97.4}]},{"id":"C","name":"חדר מחשבים C","sub":"קומה 1","comps":[{"id":"LAB-C-01","x":359.5,"y":178.3},{"id":"LAB-C-02","x":305.5,"y":178.3},{"id":"LAB-C-03","x":253.6,"y":178.3},{"id":"LAB-C-04","x":145.8,"y":178.3},{"id":"LAB-C-05","x":91.9,"y":178.3},{"id":"LAB-C-06","x":40.0,"y":178.3},{"id":"LAB-C-07","x":40.6,"y":121.9},{"id":"LAB-C-08","x":91.9,"y":120.7},{"id":"LAB-C-09","x":145.8,"y":120.7},{"id":"LAB-C-10","x":202.8,"y":118.4},{"id":"LAB-C-11","x":257.4,"y":120.7},{"id":"LAB-C-12","x":309.4,"y":120.7},{"id":"LAB-C-13","x":363.3,"y":120.7},{"id":"LAB-C-14","x":416.4,"y":118.4},{"id":"LAB-C-15","x":416.4,"y":81.2},{"id":"LAB-C-16","x":366.3,"y":84.7},{"id":"LAB-C-17","x":309.4,"y":83.4},{"id":"LAB-C-18","x":260.5,"y":84.7},{"id":"LAB-C-19","x":202.8,"y":81.2},{"id":"LAB-C-20","x":149.7,"y":83.4},{"id":"LAB-C-21","x":95.8,"y":83.4},{"id":"LAB-C-22","x":43.8,"y":83.4},{"id":"LAB-C-23","x":43.8,"y":22.2},{"id":"LAB-C-24","x":95.8,"y":22.2},{"id":"LAB-C-25","x":149.7,"y":22.2},{"id":"LAB-C-26","x":202.8,"y":20.0},{"id":"LAB-C-27","x":257.4,"y":22.2},{"id":"LAB-C-28","x":309.4,"y":22.2},{"id":"LAB-C-29","x":363.3,"y":22.2},{"id":"LAB-C-30","x":416.4,"y":20.0},{"id":"LAB-C-TEACHER","x":486.5,"y":154.2}]},{"id":"D","name":"חדר מחשבים D","sub":"","comps":[{"id":"LAB-D-01","x":40.0,"y":55.4},{"id":"LAB-D-02","x":93.4,"y":53.5},{"id":"LAB-D-03","x":144.9,"y":55.8},{"id":"LAB-D-04","x":208.3,"y":55.8},{"id":"LAB-D-05","x":263.9,"y":55.8},{"id":"LAB-D-06","x":337.8,"y":55.3},{"id":"LAB-D-07","x":392.9,"y":54.6},{"id":"LAB-D-08","x":448.5,"y":54.6},{"id":"LAB-D-09","x":93.4,"y":90.3},{"id":"LAB-D-10","x":148.7,"y":92.6},{"id":"LAB-D-11","x":208.3,"y":92.6},{"id":"LAB-D-12","x":263.9,"y":92.6},{"id":"LAB-D-13","x":336.7,"y":92.3},{"id":"LAB-D-14","x":391.8,"y":91.5},{"id":"LAB-D-15","x":447.4,"y":91.5},{"id":"LAB-D-16","x":97.3,"y":124.2},{"id":"LAB-D-17","x":148.7,"y":126.4},{"id":"LAB-D-18","x":208.3,"y":126.4},{"id":"LAB-D-19","x":263.9,"y":126.4},{"id":"LAB-D-20","x":336.7,"y":126.1},{"id":"LAB-D-21","x":391.8,"y":125.4},{"id":"LAB-D-22","x":447.4,"y":125.4},{"id":"LAB-D-23","x":97.3,"y":158.6},{"id":"LAB-D-24","x":148.7,"y":160.8},{"id":"LAB-D-25","x":208.3,"y":160.8},{"id":"LAB-D-26","x":263.9,"y":160.8},{"id":"LAB-D-27","x":336.7,"y":160.6},{"id":"LAB-D-28","x":391.8,"y":159.8},{"id":"LAB-D-29","x":447.4,"y":159.8},{"id":"LAB-D-30","x":97.3,"y":193.8},{"id":"LAB-D-31","x":148.7,"y":196.1},{"id":"LAB-D-32","x":208.3,"y":196.1},{"id":"LAB-D-33","x":263.9,"y":196.1},{"id":"LAB-D-34","x":336.7,"y":195.8},{"id":"LAB-D-35","x":391.8,"y":195.0},{"id":"LAB-D-36","x":447.4,"y":195.0},{"id":"LAB-D-TEACHER","x":126.1,"y":20.0}]},{"id":"E","name":"חדר מחשבים E","sub":"","comps":[{"id":"LAB-E-01","x":40.0,"y":47.7},{"id":"LAB-E-02","x":97.0,"y":48.5},{"id":"LAB-E-03","x":283.7,"y":51.5},{"id":"LAB-E-04","x":337.6,"y":51.5},{"id":"LAB-E-05","x":390.7,"y":49.2},{"id":"LAB-E-06","x":42.8,"y":92.9},{"id":"LAB-E-07","x":95.9,"y":92.9},{"id":"LAB-E-08","x":149.8,"y":92.9},{"id":"LAB-E-09","x":202.9,"y":92.9},{"id":"LAB-E-10","x":291.5,"y":95.2},{"id":"LAB-E-11","x":342.3,"y":94.4},{"id":"LAB-E-12","x":394.5,"y":92.9},{"id":"LAB-E-13","x":47.7,"y":131.9},{"id":"LAB-E-14","x":99.7,"y":131.9},{"id":"LAB-E-15","x":153.6,"y":131.9},{"id":"LAB-E-16","x":206.7,"y":129.7},{"id":"LAB-E-17","x":290.2,"y":136.6},{"id":"LAB-E-18","x":341.8,"y":137.3},{"id":"LAB-E-19","x":394.9,"y":135.1},{"id":"LAB-E-20","x":48.5,"y":170.5},{"id":"LAB-E-21","x":100.5,"y":170.5},{"id":"LAB-E-22","x":154.4,"y":170.5},{"id":"LAB-E-23","x":207.5,"y":168.3},{"id":"LAB-E-24","x":289.5,"y":170.9},{"id":"LAB-E-25","x":340.3,"y":170.9},{"id":"LAB-E-26","x":393.4,"y":168.6},{"id":"LAB-E-27","x":49.7,"y":205.5},{"id":"LAB-E-28","x":104.1,"y":204.6},{"id":"LAB-E-29","x":155.5,"y":206.9},{"id":"LAB-E-30","x":208.6,"y":206.9},{"id":"LAB-E-31","x":290.1,"y":206.9},{"id":"LAB-E-32","x":342.2,"y":206.9},{"id":"LAB-E-33","x":395.3,"y":204.6},{"id":"LAB-E-TEACHER","x":220.4,"y":20.0}]},{"id":"H","name":"חדר מחשבים H","sub":"","comps":[{"id":"LAB-H-05","x":40,"y":20},{"id":"LAB-H-06","x":94,"y":20},{"id":"LAB-H-08","x":148,"y":20},{"id":"LAB-H-09","x":40,"y":60},{"id":"LAB-H-10","x":94,"y":60},{"id":"LAB-H-11","x":148,"y":60}],"teacher":null},{"id":"I","name":"חדר מחשבים I","sub":"קראון חיצוני","comps":[{"id":"LAB-I-01","x":372.8,"y":21.9},{"id":"LAB-I-02","x":327.4,"y":20.7},{"id":"LAB-I-03","x":287.2,"y":20.7},{"id":"LAB-I-04","x":245.1,"y":20.0},{"id":"LAB-I-05","x":203.8,"y":22.3},{"id":"LAB-I-06","x":162.4,"y":22.3},{"id":"LAB-I-07","x":122.2,"y":22.3},{"id":"LAB-I-08","x":80.2,"y":22.3},{"id":"LAB-I-09","x":40.0,"y":22.3},{"id":"LAB-I-10","x":43.8,"y":68.4},{"id":"LAB-I-11","x":84.0,"y":68.4},{"id":"LAB-I-12","x":126.0,"y":68.4},{"id":"LAB-I-13","x":166.2,"y":68.4},{"id":"LAB-I-14","x":207.6,"y":68.4},{"id":"LAB-I-15","x":248.9,"y":66.2},{"id":"LAB-I-16","x":291.1,"y":66.9},{"id":"LAB-I-17","x":291.1,"y":100.4},{"id":"LAB-I-18","x":248.9,"y":99.7},{"id":"LAB-I-19","x":207.6,"y":101.9},{"id":"LAB-I-20","x":166.2,"y":101.9},{"id":"LAB-I-TEACHER","x":404.1,"y":97.3}]},{"id":"J","name":"חדר מחשבים J","sub":"מרפסת ג׳ 300","comps":[{"id":"LAB-J-01","x":213.6,"y":22.3},{"id":"LAB-J-02","x":255.8,"y":22.3},{"id":"LAB-J-03","x":297.6,"y":21.0},{"id":"LAB-J-04","x":343.7,"y":20.0},{"id":"LAB-J-05","x":385.7,"y":20.9},{"id":"LAB-J-06","x":429.0,"y":20.9},{"id":"LAB-J-07","x":472.8,"y":20.9},{"id":"LAB-J-08","x":517.7,"y":21.0},{"id":"LAB-J-09","x":518.4,"y":73.4},{"id":"LAB-J-10","x":479.4,"y":73.0},{"id":"LAB-J-11","x":432.0,"y":72.9},{"id":"LAB-J-12","x":388.7,"y":72.9},{"id":"LAB-J-13","x":343.5,"y":70.7},{"id":"LAB-J-14","x":300.6,"y":73.0},{"id":"LAB-J-15","x":257.4,"y":73.0},{"id":"LAB-J-16","x":215.2,"y":73.0},{"id":"LAB-J-17","x":171.9,"y":73.0},{"id":"LAB-J-18","x":125.0,"y":75.3},{"id":"LAB-J-19","x":40.0,"y":122.1},{"id":"LAB-J-20","x":87.9,"y":122.0},{"id":"LAB-J-21","x":131.5,"y":121.2},{"id":"LAB-J-22","x":174.8,"y":121.2},{"id":"LAB-J-23","x":217.0,"y":121.2},{"id":"LAB-J-24","x":260.1,"y":121.2},{"id":"LAB-J-25","x":303.1,"y":118.9},{"id":"LAB-J-26","x":348.3,"y":121.1},{"id":"LAB-J-27","x":391.6,"y":121.1},{"id":"LAB-J-28","x":435.3,"y":121.1},{"id":"LAB-J-29","x":479.4,"y":120.0},{"id":"LAB-J-30","x":523.1,"y":120.0},{"id":"LAB-J-TEACHER","x":46.0,"y":51.6}]},{"id":"K","name":"חדר מחשבים K","sub":"מרפסת א׳ 300","comps":[{"id":"LAB-K-01","x":412.6,"y":182.0},{"id":"LAB-K-02","x":359.5,"y":184.3},{"id":"LAB-K-03","x":305.5,"y":184.3},{"id":"LAB-K-04","x":253.6,"y":184.3},{"id":"LAB-K-05","x":199.0,"y":182.0},{"id":"LAB-K-06","x":145.8,"y":184.3},{"id":"LAB-K-07","x":91.9,"y":184.3},{"id":"LAB-K-08","x":40.0,"y":184.3},{"id":"LAB-K-09","x":40.0,"y":121.8},{"id":"LAB-K-10","x":95.8,"y":121.8},{"id":"LAB-K-11","x":149.7,"y":121.8},{"id":"LAB-K-12","x":202.8,"y":119.6},{"id":"LAB-K-13","x":257.4,"y":121.8},{"id":"LAB-K-14","x":309.4,"y":121.8},{"id":"LAB-K-15","x":363.3,"y":121.8},{"id":"LAB-K-16","x":363.3,"y":84.7},{"id":"LAB-K-17","x":309.4,"y":84.7},{"id":"LAB-K-18","x":257.4,"y":84.7},{"id":"LAB-K-19","x":202.8,"y":82.4},{"id":"LAB-K-20","x":149.7,"y":84.7},{"id":"LAB-K-21","x":95.8,"y":84.7},{"id":"LAB-K-22","x":43.8,"y":84.7},{"id":"LAB-K-23","x":43.8,"y":22.3},{"id":"LAB-K-24","x":95.8,"y":22.3},{"id":"LAB-K-25","x":149.7,"y":22.3},{"id":"LAB-K-26","x":202.8,"y":20.0},{"id":"LAB-K-27","x":257.4,"y":22.3},{"id":"LAB-K-28","x":309.4,"y":22.3},{"id":"LAB-K-29","x":363.3,"y":22.3},{"id":"LAB-K-30","x":416.4,"y":20.0},{"id":"LAB-K-TEACHER","x":473.2,"y":97.3}]}];
+const KEY = 'computerRooms.v1';
+const ITEMS = [
+  {k:'mouse',   q:'עכבר תקין',            s:'עכבר'},
+  {k:'keyboard',q:'מקלדת תקינה',          s:'מקלדת'},
+  {k:'power',   q:'המחשב נדלק',           s:'נדלק'},
+  {k:'network', q:'מתחבר לרשת מקומית',    s:'רשת'}
+];
+const SC = 1.9;           // יחידות pub -> פיקסלים
+const STAT = {
+  ok:  {t:'תקין', g:'✓', c:'s-ok'},
+  bad: {t:'תקלה', g:'!', c:'s-bad'},
+  warn:{t:'יש הערה', g:'i', c:'s-warn'},
+  part:{t:'נבדק חלקית', g:'…', c:'s-part'},
+  none:{t:'לא נבדק', g:'', c:'s-none'}
+};
+
+/* ===== מצב ושמירה ===== */
+let S;
+function load(){
+  try{ const r=JSON.parse(localStorage.getItem(KEY)); if(r&&r.rooms&&r.data) return r; }catch(e){}
+  return {rooms:JSON.parse(JSON.stringify(DEFAULT_ROOMS)), data:{}};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('לא ניתן לשמור בדפדפן (מצב פרטי?)'); } }
+S = load();
+const V = {tab:'rooms', room:null, mode:'list', filter:'all', q:'', zoom:null, edit:false};
+try{ const v=JSON.parse(sessionStorage.getItem(KEY+'.view')); if(v) Object.assign(V,v,{edit:false}); }catch(e){}
+function saveView(){ try{ sessionStorage.setItem(KEY+'.view',JSON.stringify(V)); }catch(e){} }
+
+const $ = (s,r=document)=>r.querySelector(s);
+const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const room = id=>S.rooms.find(r=>r.id===id);
+const rec = id=>S.data[id]||(S.data[id]={});
+function status(id){
+  const d=S.data[id]||{};
+  const vals=ITEMS.map(i=>d[i.k]);
+  if(vals.includes(0)) return 'bad';
+  if((d.note||'').trim()) return 'warn';
+  if(vals.every(v=>v===1)) return 'ok';
+  if(vals.some(v=>v===1)) return 'part';
+  return 'none';
+}
+function stats(r){
+  const c={ok:0,bad:0,warn:0,part:0,none:0};
+  r.comps.forEach(p=>c[status(p.id)]++); c.total=r.comps.length; return c;
+}
+function touch(id){ rec(id).ts=Date.now(); save(); }
+function fmt(ts){ return ts? new Date(ts).toLocaleString('he-IL',{dateStyle:'short',timeStyle:'short'}) : 'טרם עודכן'; }
+function shortName(id){ return id.replace(/^LAB-/,''); }
+function chipHtml(k,n){ return `<span class="chip ${STAT[k].c}">${n!==undefined?n+' ':''}${STAT[k].t}</span>`; }
+let tt; function toast(m){ let t=$('#toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.setAttribute('role','status'); t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;font-size:14px'; document.body.appendChild(t);} t.textContent=m; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2600); }
+
+/* ===== ניתוב ===== */
+function go(tab,roomId){ V.tab=tab; if(roomId!==undefined) V.room=roomId; V.edit=false; saveView(); render(); window.scrollTo(0,0); }
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>go(b.dataset.tab,null));
+function render(){
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===V.tab));
+  if(V.tab==='rooms') return V.room&&room(V.room)? renderRoom() : renderOverview();
+  if(V.tab==='issues') return renderIssues();
+  return renderData();
+}
+
+/* ===== סקירת חדרים ===== */
+function renderOverview(){
+  const tot={ok:0,bad:0,warn:0,part:0,none:0,total:0};
+  S.rooms.forEach(r=>{const s=stats(r); for(const k in tot) tot[k]+=s[k];});
+  $('#main').innerHTML=`
+   <div class="row"><div><h2>כל החדרים</h2><p class="sub">${S.rooms.length} חדרים · ${tot.total} מחשבים. לחץ על חדר כדי לראות את כל המחשבים שבו.</p></div><span class="spacer"></span>
+   <button class="btn" id="addRoom">+ הוסף חדר</button></div>
+   <div class="summary">${['ok','part','warn','bad','none'].map(k=>chipHtml(k,tot[k])).join('')}</div>
+   <div class="grid">${S.rooms.map(r=>{const s=stats(r),pc=k=>(s[k]/s.total*100)||0;return `
+     <button class="room" data-room="${r.id}">
+       <b>${esc(r.name)}</b><small>${esc(r.sub)}</small>
+       <div class="bar" aria-hidden="true"><i class="b-ok" style="width:${pc('ok')}%"></i><i class="b-part" style="width:${pc('part')}%"></i><i class="b-warn" style="width:${pc('warn')}%"></i><i class="b-bad" style="width:${pc('bad')}%"></i></div>
+       <div class="chips"><span class="chip s-none">${s.total} מחשבים</span>${['ok','bad','warn'].filter(k=>s[k]).map(k=>chipHtml(k,s[k])).join('')}${s.none?chipHtml('none',s.none):''}</div>
+     </button>`}).join('')}</div>`;
+  document.querySelectorAll('.room').forEach(b=>b.onclick=()=>go('rooms',b.dataset.room));
+  $('#addRoom').onclick=()=>{
+    const name=prompt('שם החדר החדש (למשל: חדר מחשבים F):'); if(!name||!name.trim()) return;
+    const letter=prompt('אות/קוד לחדר, באנגלית (לשמות המחשבים, למשל F):', name.trim().slice(-1).toUpperCase()); if(!letter||!letter.trim()) return;
+    const id=letter.trim().toUpperCase().replace(/[^A-Z0-9]/g,'')||('R'+(S.rooms.length+1));
+    if(room(id)){ toast('כבר קיים חדר עם הקוד הזה'); return; }
+    S.rooms.push({id,name:name.trim(),sub:'',comps:[]}); save(); go('rooms',id);
+  };
+}
+
+/* ===== תצוגת חדר ===== */
+function visible(r){
+  const q=V.q.trim().toLowerCase();
+  return r.comps.filter(p=>{
+    const st=status(p.id);
+    if(V.filter==='bad'&&!(st==='bad'||st==='warn')) return false;
+    if(V.filter==='none'&&st!=='none'&&st!=='part') return false;
+    if(V.filter==='ok'&&st!=='ok') return false;
+    if(q&&!(p.id.toLowerCase().includes(q)||((S.data[p.id]||{}).note||'').toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function renderRoom(){
+  const r=room(V.room);
+  $('#main').innerHTML=`
+   <div class="row" style="margin-bottom:8px"><button class="btn sm" id="backBtn">→ כל החדרים</button></div>
+   <h2>${esc(r.name)}${r.sub?` <span style="font-weight:400;color:var(--muted);font-size:16px">· ${esc(r.sub)}</span>`:''}</h2>
+   <div class="summary" id="sum" style="margin:6px 0 14px"></div>
+   <div class="bar-tools row">
+     <div class="seg" role="group" aria-label="סוג תצוגה">
+       <button data-mode="list" aria-pressed="${V.mode==='list'}">☰ רשימה</button>
+       <button data-mode="map" aria-pressed="${V.mode==='map'}">▦ מפה</button>
+     </div>
+     <select id="flt" style="width:auto" aria-label="סינון">
+       <option value="all">הכל</option><option value="bad">תקלות והערות</option><option value="none">לא נבדקו / חלקי</option><option value="ok">תקינים</option>
+     </select>
+     <input type="search" id="q" placeholder="חיפוש מחשב או הערה" aria-label="חיפוש">
+     <span class="spacer"></span>
+     <span id="mapTools"></span>
+     <button class="btn" id="addPc">+ הוסף מחשב</button>
+   </div>
+   <div id="content"></div>`;
+  $('#flt').value=V.filter; $('#q').value=V.q;
+  $('#backBtn').onclick=()=>go('rooms',null);
+  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{V.mode=b.dataset.mode;V.edit=false;saveView();renderRoom();});
+  $('#flt').onchange=e=>{V.filter=e.target.value;saveView();refresh();};
+  $('#q').oninput=e=>{V.q=e.target.value;refresh();};
+  $('#addPc').onclick=()=>{
+    const nums=r.comps.map(p=>+(p.id.split('-').pop())).filter(n=>!isNaN(n)); const next=String((nums.length?Math.max(...nums):0)+1).padStart(2,'0');
+    const sfx=prompt('מספר/שם המחשב החדש (יתווסף ל-LAB-'+r.id+'-):',next); if(!sfx||!sfx.trim()) return;
+    const id=`LAB-${r.id}-${sfx.trim().toUpperCase().replace(/\s+/g,'')}`;
+    if(r.comps.some(p=>p.id===id)){toast('מחשב בשם הזה כבר קיים');return;}
+    const mx=Math.max(0,...r.comps.map(p=>p.x)), my=r.comps.length?r.comps[r.comps.length-1].y:20;
+    r.comps.push({id,x:r.comps.length?Math.min(mx+54,mx+54):26,y:my}); save(); refresh(); toast('נוסף '+id+' (במפה אפשר לגרור אותו למקומו)');
+  };
+  refresh();
+}
+function refresh(){
+  const r=room(V.room); if(!r) return;
+  const s=stats(r);
+  $('#sum').innerHTML=['ok','part','warn','bad','none'].map(k=>chipHtml(k,s[k])).join('');
+  $('#mapTools').innerHTML = V.mode==='map' ? `
+    <button class="btn sm" id="zo" aria-label="הקטן">−</button> <button class="btn sm" id="zi" aria-label="הגדל">+</button> <button class="btn sm" id="zf">התאם לרוחב</button>
+    <button class="btn sm ${V.edit?'on':''}" id="ed">${V.edit?'סיום עריכת פריסה':'✎ עריכת פריסה'}</button>`:'';
+  if(V.mode==='map'){
+    $('#zo').onclick=()=>zoomBy(-.1); $('#zi').onclick=()=>zoomBy(.1); $('#zf').onclick=()=>{V.zoom=null;saveView();refresh();};
+    $('#ed').onclick=()=>{V.edit=!V.edit;refresh();};
+  }
+  const list=visible(r);
+  if(V.mode==='list') drawList(r,list); else drawMap(r,list);
+}
+function zoomBy(d){ V.zoom=Math.max(.7,Math.min(1.6,Math.round(((V.zoom||curZoom)+d)*10)/10)); saveView(); refresh(); }
+let curZoom=1;
+
+function togHtml(id,i){
+  const v=(S.data[id]||{})[i.k]; const g=v===1?'✓':v===0?'✗':'–';
+  const txt=v===1?'תקין':v===0?'תקול':'לא נבדק';
+  return `<button class="t" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt} (לחץ להחלפה)" aria-label="${i.q}: ${txt}"><span class="g">${g}</span>${i.s}</button>`;
+}
+function drawList(r,list){
+  $('#content').innerHTML = list.length? `<div class="list">
+    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק)</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span></div>
+    ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
+      <span class="nm">${p.id}</span>
+      <span class="tg">${ITEMS.map(i=>togHtml(p.id,i)).join('')}</span>
+      <input type="text" class="note" data-note="${p.id}" placeholder="הערה / תקלה נוספת…" value="${esc((S.data[p.id]||{}).note)}" aria-label="הערה ל-${p.id}">
+      <span class="stc">${chipHtml(st)}</span>
+      <button class="edit" data-open="${p.id}" title="פרטים וכפתור 'הכל תקין'" aria-label="פתח ${p.id}">⋯</button>
+    </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
+  document.querySelectorAll('.t').forEach(b=>b.onclick=()=>{
+    const d=rec(b.dataset.id),k=b.dataset.k,cur=d[k];
+    if(cur===undefined) d[k]=1; else if(cur===1) d[k]=0; else delete d[k];
+    touch(b.dataset.id); refresh();
+  });
+  document.querySelectorAll('.note').forEach(inp=>inp.onchange=()=>{
+    const d=rec(inp.dataset.note); const v=inp.value.trim(); if(v) d.note=v; else delete d.note; touch(inp.dataset.note);
+    const row=inp.closest('.li'); $('.stc',row).innerHTML=chipHtml(status(inp.dataset.note)); $('#sum').innerHTML=['ok','part','warn','bad','none'].map(k=>chipHtml(k,stats(r)[k])).join('');
+  });
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
+}
+function drawMap(r,list){
+  const show=new Set(list.map(p=>p.id));
+  const wrapW=Math.max(320,($('#main').clientWidth||900)-2);
+  const maxX=Math.max(...r.comps.map(p=>p.x),60)*SC+60, maxY=Math.max(...r.comps.map(p=>p.y),40)*SC+60;
+  const fit=Math.max(.7,Math.min(1.3,wrapW/maxX));
+  curZoom=fit; const z=V.zoom||fit;
+  const W=Math.max(maxX*z/ (1) ,wrapW), H=maxY*z;
+  $('#content').innerHTML=`${V.edit?'<div class="hint">מצב עריכה: גרור את המחשבים למקומם בחדר. הפריסה נשמרת אוטומטית.</div>':''}
+   <div class="legend">${['ok','part','warn','bad','none'].map(k=>`<span><i class="dot" style="background:${{ok:'#2fb36a',part:'#6aa5dc',warn:'#e8a33d',bad:'#e05555',none:'#3a78b5'}[k]}"></i>${STAT[k].t}</span>`).join('')}<span>לחיצה על מחשב פותחת את הפרטים שלו</span></div>
+   <div class="mapwrap"><div class="canvas ${V.edit?'edit-mode':''}" id="cv" style="--z:${z};width:${W}px;height:${H}px">
+    ${r.comps.map(p=>{const st=status(p.id),dim=!show.has(p.id);const tch=/TEACHER$/.test(p.id);
+      return `<button class="pc st-${st}${tch?' teacher':''}" data-id="${p.id}" style="left:${p.x*SC*z-43*z}px;top:${p.y*SC*z-32*z}px;${dim?'opacity:.25':''}" aria-label="${p.id} – ${STAT[st].t}" title="${p.id} – ${STAT[st].t}">
+        <span class="scr"></span><span class="base"></span><span class="lbl">${p.id}</span><span class="bd">${STAT[st].g}</span></button>`}).join('')}
+   </div></div>`;
+  const cv=$('#cv');
+  cv.querySelectorAll('.pc').forEach(b=>{
+    if(!V.edit){ b.onclick=()=>openDlg(b.dataset.id); return; }
+    b.onpointerdown=e=>{
+      e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add('drag');
+      const p=r.comps.find(c=>c.id===b.dataset.id), sx=e.clientX, sy=e.clientY, ox=p.x, oy=p.y;
+      b.onpointermove=ev=>{ p.x=Math.max(10,ox+(ev.clientX-sx)/(SC*z)); p.y=Math.max(10,oy+(ev.clientY-sy)/(SC*z));
+        b.style.left=(p.x*SC*z-43*z)+'px'; b.style.top=(p.y*SC*z-32*z)+'px'; };
+      b.onpointerup=()=>{ b.onpointermove=b.onpointerup=null; b.classList.remove('drag'); p.x=Math.round(p.x*10)/10; p.y=Math.round(p.y*10)/10; save(); refresh(); };
+    };
+  });
+}
+
+/* ===== חלון מחשב ===== */
+let curId=null;
+function openDlg(id){
+  curId=id; const dlg=$('#dlg'); drawDlg(); if(!dlg.open) dlg.showModal();
+}
+function drawDlg(){
+  const id=curId, d=S.data[id]||{};
+  $('#dlgTitle').textContent=id;
+  $('#dlgStatus').innerHTML=chipHtml(status(id));
+  $('#dlgBody').innerHTML=ITEMS.map(i=>`
+    <div class="it"><span class="q">${i.q}</span>
+      <span class="segs" role="group" aria-label="${i.q}">
+        <button data-k="${i.k}" data-v="1" aria-pressed="${d[i.k]===1}">✓ תקין</button>
+        <button data-k="${i.k}" data-v="0" aria-pressed="${d[i.k]===0}">✗ תקול</button>
+        <button data-k="${i.k}" data-v="" aria-pressed="${d[i.k]===undefined}">לא נבדק</button>
+      </span></div>`).join('')+`
+    <div><label for="dnote" style="font-weight:600">הערה / תקלה נוספת</label>
+    <textarea id="dnote" placeholder="למשל: מסך מהבהב, חסר כבל חשמל, רמקול לא עובד…">${esc(d.note)}</textarea></div>
+    <div class="row"><button class="btn sm" id="allOk">✓ סמן הכל תקין</button><button class="btn sm" id="clr">נקה בדיקות</button><span class="ts">עודכן: ${fmt(d.ts)}</span></div>`;
+  $('#dlgBody').querySelectorAll('.segs button').forEach(b=>b.onclick=()=>{
+    const dd=rec(id); if(b.dataset.v==='') delete dd[b.dataset.k]; else dd[b.dataset.k]=+b.dataset.v;
+    touch(id); drawDlg(); bg();
+  });
+  $('#dnote').oninput=e=>{ const dd=rec(id),v=e.target.value; if(v.trim()) dd.note=v; else delete dd.note; touch(id); $('#dlgStatus').innerHTML=chipHtml(status(id)); bg(); };
+  $('#allOk').onclick=()=>{ const dd=rec(id); ITEMS.forEach(i=>dd[i.k]=1); touch(id); drawDlg(); bg(); };
+  $('#clr').onclick=()=>{ const dd=rec(id); ITEMS.forEach(i=>delete dd[i.k]); touch(id); drawDlg(); bg(); };
+}
+function bg(){ if(V.tab==='rooms'&&V.room) refresh(); else if(V.tab==='issues') renderIssues(); else if(V.tab==='rooms') renderOverview(); }
+function siblings(){ const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); return r?r.comps.map(p=>p.id):[curId]; }
+$('#dlgPrev').onclick=()=>{ const a=siblings(),i=a.indexOf(curId); curId=a[(i-1+a.length)%a.length]; drawDlg(); };
+$('#dlgNext').onclick=()=>{ const a=siblings(),i=a.indexOf(curId); curId=a[(i+1)%a.length]; drawDlg(); };
+$('#dlgX').onclick=$('#dlgDone').onclick=()=>$('#dlg').close();
+$('#dlg').addEventListener('click',e=>{ if(e.target===$('#dlg')) $('#dlg').close(); });
+$('#dlg').addEventListener('close',()=>{ bg(); });
+$('#dlgDel').onclick=()=>{
+  if(!confirm('למחוק את '+curId+' מהחדר (כולל הנתונים שלו)?')) return;
+  const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); r.comps=r.comps.filter(p=>p.id!==curId); delete S.data[curId]; save(); $('#dlg').close();
+};
+
+/* ===== תקלות והערות ===== */
+function issueRows(){
+  const out=[];
+  S.rooms.forEach(r=>r.comps.forEach(p=>{ const st=status(p.id); if(st==='bad'||st==='warn') out.push({r,p,st,d:S.data[p.id]||{}}); }));
+  return out;
+}
+function renderIssues(){
+  const rows=issueRows();
+  const byRoom=S.rooms.map(r=>({r,items:rows.filter(x=>x.r===r)})).filter(g=>g.items.length);
+  const faultText=d=>ITEMS.filter(i=>d[i.k]===0).map(i=>i.s).join(', ');
+  $('#main').innerHTML=`<div class="row"><div><h2>תקלות והערות</h2><p class="sub">${rows.length} מחשבים עם תקלה או הערה, מכל החדרים.</p></div><span class="spacer"></span>
+    <button class="btn" id="csv">⬇ ייצוא כל המחשבים ל-CSV</button></div>
+    ${byRoom.length? byRoom.map(g=>`<section class="group"><h3>${esc(g.r.name)} ${g.r.sub?'· '+esc(g.r.sub):''}</h3><div class="list">
+      ${g.items.map(x=>`<div class="li" style="grid-template-columns:150px 1fr 112px 38px">
+        <span class="nm">${x.p.id}</span>
+        <span>${faultText(x.d)?`<b style="color:var(--bad)">לא תקין: ${faultText(x.d)}</b>`:''}${faultText(x.d)&&x.d.note?' · ':''}${esc(x.d.note)}</span>
+        <span class="stc">${chipHtml(x.st)}</span>
+        <button class="edit" data-open="${x.p.id}" aria-label="פתח ${x.p.id}">⋯</button></div>`).join('')}</div></section>`).join('')
+      : '<div class="list"><p class="empty">אין תקלות או הערות פתוחות 🎉</p></div>'}`;
+  document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
+  $('#csv').onclick=exportCsv;
+}
+function exportCsv(){
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const lab=v=>v===1?'תקין':v===0?'תקול':'לא נבדק';
+  const lines=[['חדר','מחשב','עכבר','מקלדת','נדלק','רשת מקומית','סטטוס','הערה','עודכן'].map(q).join(',')];
+  S.rooms.forEach(r=>r.comps.forEach(p=>{const d=S.data[p.id]||{};
+    lines.push([r.name,p.id,...ITEMS.map(i=>lab(d[i.k])),STAT[status(p.id)].t,d.note||'',d.ts?fmt(d.ts):''].map(q).join(','));}));
+  download('computer-rooms-report.csv','﻿'+lines.join('\r\n'),'text/csv;charset=utf-8');
+}
+function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
+
+/* ===== גיבוי ===== */
+function renderData(){
+  $('#main').innerHTML=`<h2>גיבוי ונתונים</h2><p class="sub">הנתונים נשמרים בדפדפן הזה בלבד. כדי להעביר למכשיר אחר או לשמור עותק – שמור גיבוי וטען אותו במכשיר השני.</p>
+  <div class="row"><button class="btn primary" id="bk">⬇ שמירת גיבוי</button><label class="btn" for="ld" style="cursor:pointer">⬆ טעינת גיבוי</label><input id="ld" type="file" accept=".json,application/json" hidden>
+  <button class="btn" id="csv2">⬇ דוח CSV</button><span class="spacer"></span>
+  <button class="btn danger" id="rst">איפוס כל הבדיקות וההערות</button></div>`;
+  $('#bk').onclick=()=>download('computer-rooms-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'computerRooms',v:1,...S}),'application/json');
+  $('#csv2').onclick=exportCsv;
+  $('#ld').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const fr=new FileReader();
+    fr.onload=()=>{ try{ const o=JSON.parse(fr.result); if(!o.rooms||!o.data) throw 0; if(!confirm('הטעינה תחליף את כל הנתונים הנוכחיים. להמשיך?')) return; S={rooms:o.rooms,data:o.data}; save(); toast('הגיבוי נטען'); go('rooms',null);}catch(_){ toast('קובץ גיבוי לא תקין'); } };
+    fr.readAsText(f); };
+  $('#rst').onclick=()=>{ if(confirm('למחוק את כל סימוני הבדיקה וההערות? (פריסת החדרים תישמר)')){ S.data={}; save(); toast('הבדיקות אופסו'); } };
+}
+
+render();
+window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map'&&!V.zoom&&!V.edit) refresh(); });
+</script>
+</body>
+</html>

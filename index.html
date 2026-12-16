@@ -189,6 +189,7 @@ body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dash
     <button class="proj" id="weeklyBtn">🗓 מערכת שבועית</button>
     <button class="proj" id="missedBtn">📌 לא בוצעו<span id="missedBadge"></span></button>
     <button class="proj" id="masterBtn">📋 תבנית אב</button>
+    <button class="proj" id="roomsBtn">💻 חדרי מחשבים</button>
     <div class="sep"></div>
     <div id="projList"></div>
     <button class="btn light" id="newProjBtn">+ פרויקט חדש</button>
@@ -1030,7 +1031,7 @@ function render(){
   const scroll = window.scrollY;
   const p = proj();
   hideAC(); rollWeek(); applyTheme();
-  if (state.current === 'weekly') renderWeekly(); else if (state.current === 'missed') renderMissed(); else if (state.current === 'calendar') renderCalendar(); else if (state.current === 'contacts') renderContacts(); else if (!p) renderHome(); else renderProject(p);
+  if (state.current === 'weekly') renderWeekly(); else if (state.current === 'missed') renderMissed(); else if (state.current === 'calendar') renderCalendar(); else if (state.current === 'contacts') renderContacts(); else if (state.current === 'rooms') renderRooms(); else if (!p) renderHome(); else renderProject(p);
   $('#dateMode').value = state.dateMode || 'both';
   document.querySelectorAll('td textarea').forEach(autosize);
   if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
@@ -1039,9 +1040,17 @@ function render(){
 function autosize(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
 const later = () => setTimeout(render, 0);
 
+/* חדרי מחשבים: דף נפרד (computer-rooms.html) המוצג בתוך האתר */
+function renderRooms(){
+  const m = $('#main');
+  if (m.querySelector('#roomsFrame')) return; /* לא לטעון מחדש בכל רינדור, כדי לא לאבד מצב */
+  m.innerHTML = '<iframe id="roomsFrame" src="computer-rooms.html" title="חדרי מחשבים" style="width:100%;height:calc(100vh - 44px);border:0;border-radius:12px;background:#fff"></iframe>';
+}
+
 function renderSidebar(){
   $('#homeBtn').classList.toggle('active', !state.current);
   $('#masterBtn').classList.toggle('active', state.current === 'master');
+  $('#roomsBtn').classList.toggle('active', state.current === 'rooms');
   $('#calBtn').classList.toggle('active', state.current === 'calendar');
   $('#contactsBtn').classList.toggle('active', state.current === 'contacts');
   $('#weeklyBtn').classList.toggle('active', state.current === 'weekly');
@@ -1434,10 +1443,11 @@ function importJson(file){
 
 /* ===================== אירועים ===================== */
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-bmove],[data-badd],[data-wact],#weeklyBtn,#missedBtn,[data-ccard],[data-ccat],[data-delcontact],#contactsBtn,[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#newProjBtn,#exportBtn,#importBtn');
+  const t = e.target.closest('[data-bmove],[data-badd],[data-wact],#weeklyBtn,#missedBtn,[data-ccard],[data-ccat],[data-delcontact],#contactsBtn,[data-goto],[data-cal],#calBtn,[data-proj],[data-tab],[data-act],[data-delrow],[data-colmenu],#homeBtn,#masterBtn,#roomsBtn,#newProjBtn,#exportBtn,#importBtn');
   if (!t) return;
   if (t.id === 'homeBtn'){ state.current = null; save(); render(); return; }
   if (t.id === 'calBtn'){ state.current = 'calendar'; save(); render(); return; }
+  if (t.id === 'roomsBtn'){ state.current = 'rooms'; save(); render(); return; }
   if (t.id === 'weeklyBtn'){ state.current = 'weekly'; save(); render(); return; }
   if (t.id === 'missedBtn'){ state.current = 'missed'; save(); render(); return; }
   if (t.dataset.wact){ weeklyAct(t); return; }
