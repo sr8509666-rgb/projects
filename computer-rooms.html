@@ -200,6 +200,25 @@ function load(){
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('לא ניתן לשמור בדפדפן (מצב פרטי?)'); } }
 S = load();
+
+/* ===== חדר "room": מחשבים ממוספרים 100-120, 200-220, 300-320, 400-420, 500-520 (נוסף פעם אחת בלבד) ===== */
+function seedNumberedRoom(){
+  S.seeded = S.seeded || {};
+  if (S.seeded.room) return;
+  S.seeded.room = true;
+  if (S.rooms.some(r=>r.id==='ROOM')) return;
+  const comps = [];
+  for (let h = 0; h < 5; h++){
+    const bx = (h%2)*(7*54+40), by = Math.floor(h/2)*150;
+    for (let n = 0; n <= 20; n++){
+      comps.push({id:String((h+1)*100+n), x:40+bx+(n%7)*54, y:20+by+Math.floor(n/7)*40});
+    }
+  }
+  S.rooms.push({id:'ROOM', name:'room', sub:'', numbered:true, comps});
+  save();
+}
+seedNumberedRoom();
+
 const V = {tab:'rooms', room:null, mode:'list', filter:'all', q:'', zoom:null, edit:false};
 try{ const v=JSON.parse(sessionStorage.getItem(KEY+'.view')); if(v) Object.assign(V,v,{edit:false}); }catch(e){}
 function saveView(){ try{ sessionStorage.setItem(KEY+'.view',JSON.stringify(V)); }catch(e){} }
@@ -344,21 +363,30 @@ function renderRoom(){
      <span id="mapTools"></span>
      <button class="btn" id="scanRoom">🔍 בדוק רשת</button>
      <button class="btn" id="addPc">+ הוסף מחשב</button>
+     <button class="btn danger" id="delRoom">🗑 מחק חדר</button>
    </div>
    <div id="content"></div>`;
   $('#flt').value=V.filter; $('#q').value=V.q;
   $('#backBtn').onclick=()=>go('rooms',null);
   $('#scanRoom').onclick=()=>runScan(r.comps,$('#scanRoom'));
+  $('#delRoom').onclick=()=>{
+    if(!confirm('למחוק את "'+r.name+'" עם כל '+r.comps.length+' המחשבים שבו?')) return;
+    r.comps.forEach(p=>delete S.data[p.id]);
+    S.rooms=S.rooms.filter(x=>x!==r); save(); go('rooms',null);
+  };
   document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{V.mode=b.dataset.mode;V.edit=false;saveView();renderRoom();});
   $('#flt').onchange=e=>{V.filter=e.target.value;saveView();refresh();};
   $('#q').oninput=e=>{V.q=e.target.value;refresh();};
   $('#addPc').onclick=()=>{
-    const nums=r.comps.map(p=>+(p.id.split('-').pop())).filter(n=>!isNaN(n)); const next=String((nums.length?Math.max(...nums):0)+1).padStart(2,'0');
-    const sfx=prompt('מספר/שם המחשב החדש (יתווסף ל-LAB-'+r.id+'-):',next); if(!sfx||!sfx.trim()) return;
-    const id=`LAB-${r.id}-${sfx.trim().toUpperCase().replace(/\s+/g,'')}`;
-    if(r.comps.some(p=>p.id===id)){toast('מחשב בשם הזה כבר קיים');return;}
+    const num=!!r.numbered;
+    const nums=r.comps.map(p=>+(p.id.split('-').pop())).filter(n=>!isNaN(n));
+    const next=String((nums.length?Math.max(...nums):0)+1).padStart(2,'0');
+    const sfx=prompt(num?'מספר המחשב החדש:':'מספר/שם המחשב החדש (יתווסף ל-LAB-'+r.id+'-):',next); if(!sfx||!sfx.trim()) return;
+    const clean=sfx.trim().toUpperCase().replace(/\s+/g,'');
+    const id=num?clean:`LAB-${r.id}-${clean}`;
+    if(S.rooms.some(x=>x.comps.some(p=>p.id===id))){toast('מחשב בשם הזה כבר קיים');return;}
     const mx=Math.max(0,...r.comps.map(p=>p.x)), my=r.comps.length?r.comps[r.comps.length-1].y:20;
-    r.comps.push({id,x:r.comps.length?Math.min(mx+54,mx+54):26,y:my}); save(); refresh(); toast('נוסף '+id+' (במפה אפשר לגרור אותו למקומו)');
+    r.comps.push({id,x:r.comps.length?mx+54:26,y:my}); save(); refresh(); toast('נוסף '+id+' (במפה אפשר לגרור אותו למקומו)');
   };
   refresh();
 }
@@ -395,7 +423,7 @@ function drawList(r,list){
       <span class="tg">${ITEMS.map(i=>togHtml(p.id,i)).join('')}</span>
       <input type="text" class="note" data-note="${p.id}" placeholder="הערה / תקלה נוספת…" value="${esc((S.data[p.id]||{}).note)}" aria-label="הערה ל-${p.id}">
       <span class="stc">${chipHtml(st)}</span>
-      <button class="edit" data-open="${p.id}" title="פרטים וכפתור 'הכל תקין'" aria-label="פתח ${p.id}">⋯</button>
+      <button class="edit" data-open="${p.id}" title="פרטים, 'הכל תקין' ומחיקת מחשב" aria-label="פתח ${p.id}">⋯</button>
     </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
   document.querySelectorAll('.t').forEach(b=>b.onclick=()=>{
     const d=rec(b.dataset.id),k=b.dataset.k,cur=d[k];
@@ -515,7 +543,7 @@ function renderData(){
   $('#bk').onclick=()=>download('computer-rooms-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'computerRooms',v:1,...S}),'application/json');
   $('#csv2').onclick=exportCsv;
   $('#ld').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const fr=new FileReader();
-    fr.onload=()=>{ try{ const o=JSON.parse(fr.result); if(!o.rooms||!o.data) throw 0; if(!confirm('הטעינה תחליף את כל הנתונים הנוכחיים. להמשיך?')) return; S={rooms:o.rooms,data:o.data}; save(); toast('הגיבוי נטען'); go('rooms',null);}catch(_){ toast('קובץ גיבוי לא תקין'); } };
+    fr.onload=()=>{ try{ const o=JSON.parse(fr.result); if(!o.rooms||!o.data) throw 0; if(!confirm('הטעינה תחליף את כל הנתונים הנוכחיים. להמשיך?')) return; S={rooms:o.rooms,data:o.data,seeded:{room:true}}; save(); toast('הגיבוי נטען'); go('rooms',null);}catch(_){ toast('קובץ גיבוי לא תקין'); } };
     fr.readAsText(f); };
   $('#rst').onclick=()=>{ if(confirm('למחוק את כל סימוני הבדיקה וההערות? (פריסת החדרים תישמר)')){ S.data={}; save(); toast('הבדיקות אופסו'); } };
 }
