@@ -1883,7 +1883,7 @@ function cloudDialog(){
       if (f.off.checked){ clearInterval(cloud.poll); cloud.on = false; try { localStorage.removeItem(CLOUD_KEY); cloud.sb.auth.signOut(); } catch(_){} setCloudStatus('כבוי'); }
       return;
     }
-    const url = f.url.value.trim(), key = f.key.value.trim(), email = f.em.value.trim(), pw = f.pw.value;
+    const url = f.url.value.trim(), key = f.key.value.trim(), email = f.em.value.trim(), pw = f.pw.value.trim();
     if (!/^https:\/\/.+/.test(url) || !key){ alert('חסרים Project URL או המפתח'); return false; }
     if (!email || !pw){ alert('צריך מייל וסיסמה'); return false; }
     try { localStorage.setItem(CLOUD_KEY, JSON.stringify({url, key, email})); } catch(_){}
