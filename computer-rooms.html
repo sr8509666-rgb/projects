@@ -132,19 +132,34 @@ textarea{min-height:84px;resize:vertical}
 .df{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
 .ts{font-size:13px;color:var(--muted)}
 
+/* שדות נוספים לבדיקה (הערות / התחבר ב) */
+.xw label{display:block;font-size:12px;color:var(--muted);font-weight:700;margin-bottom:2px}
+.xw textarea,.xw input{font-size:14px;padding:5px 9px;width:100%}
+.ex{grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap}
+.ex .xw{flex:1;min-width:220px}
+.ex .xw textarea{min-height:38px;height:38px;resize:vertical;line-height:1.4}
+.it .xw{grid-column:1/-1}
+.it .xw textarea{min-height:70px;resize:vertical}
+.trow{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:8px;align-items:center}
+.trow+.trow{margin-top:2px}
+.thd{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:8px;font-size:12px;color:var(--muted);font-weight:700}
+.prev{display:flex;gap:6px;flex-wrap:wrap;padding:10px;border:1px dashed var(--accent);border-radius:10px;background:var(--accent-l)}
+.prev .t{pointer-events:none}
+
 /* issues */
 .group{margin-bottom:18px}
 .group h3{margin:0 0 6px;font-size:17px}
 
 @media (max-width:820px){
-  .li{grid-template-columns:1fr auto;grid-template-areas:"nm st" "tg tg" "note note"}
+  .li{grid-template-columns:1fr auto;grid-template-areas:"nm st" "tg tg" "ex ex" "note note"}
   .li.head{display:none}
-  .li .nm{grid-area:nm}.li .tg{grid-area:tg}.li .note{grid-area:note}.li .stc{grid-area:st;justify-self:end}
+  .li .nm{grid-area:nm}.li .tg{grid-area:tg}.li .note{grid-area:note}.li .ex{grid-area:ex}.li .stc{grid-area:st;justify-self:end}
   .li .edit{display:none}
   .tabs{margin-inline-start:0;width:100%}
   .tab{padding:10px 12px}
   input[type=search]{width:140px}
 }
+@media (max-width:620px){.trow,.thd{grid-template-columns:1fr 1fr}.thd{display:none}}
 @media print{.hdr,.bar-tools,.btn{display:none}}
 </style>
 </head>
@@ -172,6 +187,12 @@ textarea{min-height:84px;resize:vertical}
   </div>
 </dialog>
 
+<dialog id="tpl" aria-labelledby="tplTitle">
+  <div class="dh"><b id="tplTitle" style="direction:rtl"></b><button class="x" id="tplX" aria-label="סגור">×</button></div>
+  <div class="db" id="tplBody"></div>
+  <div class="df"><span class="ts">השינויים נשמרים אוטומטית</span><span class="spacer"></span><button class="btn primary" id="tplDone">סגור</button></div>
+</dialog>
+
 <script>
 try{ if(window.self!==window.top){ const b=document.getElementById("backLink"); if(b) b.style.display="none"; } }catch(e){}
 /* ===== נתונים ראשוניים: פריסת החדרים נלקחה מקבצי ה-pub ===== */
@@ -182,6 +203,14 @@ const ITEMS = [
   {k:'keyboard',q:'מקלדת תקינה',          s:'מקלדת'},
   {k:'power',   q:'המחשב נדלק',           s:'נדלק'},
   {k:'network', q:'מתחבר לרשת מקומית',    s:'רשת'}
+];
+/* בדיקות ברירת המחדל של חדר "room" (ניתנות לעריכה דרך "מחשב דוגמה").
+   ext: 'note' = שדה הערות מרובה שורות, 'pc' = שדה "התחבר ב" עם בחירת מספר מחשב אחר */
+const ROOM_ITEMS = [
+  {k:'projector',q:'מקרן',s:'מקרן',ext:'note'},
+  {k:'speaker',  q:'רמקול',s:'רמקול'},
+  {k:'network',  q:'חיבור לרשת',s:'רשת'},
+  {k:'name',     q:'שם',s:'שם',ext:'pc'}
 ];
 const SC = 1.9;           // יחידות pub -> פיקסלים
 const STAT = {
@@ -217,10 +246,16 @@ function seedNumberedRoom(){
       comps.push({id:String((h+1)*100+n), x:40+bx+(n%7)*54, y:20+by+Math.floor(n/7)*40});
     }
   }
-  S.rooms.push({id:'ROOM', name:'room', sub:'', numbered:true, comps});
+  S.rooms.push({id:'ROOM', name:'room', sub:'', numbered:true, items:JSON.parse(JSON.stringify(ROOM_ITEMS)), comps});
   save();
 }
 seedNumberedRoom();
+/* חדר room שכבר קיים בדפדפן: מעבר חד-פעמי לבדיקות החדשות (מקרן, רמקול, רשת, שם) */
+function migrateRooms(){
+  const r=S.rooms.find(x=>x.id==='ROOM');
+  if(r && !Array.isArray(r.items)){ r.items=JSON.parse(JSON.stringify(ROOM_ITEMS)); save(); }
+}
+migrateRooms();
 
 const V = {tab:'rooms', room:null, mode:'list', filter:'all', q:'', zoom:null, edit:false};
 try{ const v=JSON.parse(sessionStorage.getItem(KEY+'.view')); if(v) Object.assign(V,v,{edit:false}); }catch(e){}
@@ -230,9 +265,14 @@ const $ = (s,r=document)=>r.querySelector(s);
 const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const room = id=>S.rooms.find(r=>r.id===id);
 const rec = id=>S.data[id]||(S.data[id]={});
+function roomOfComp(id){ return S.rooms.find(r=>r.comps.some(p=>p.id===id)); }
+function itemsOfRoom(r){ return (r&&Array.isArray(r.items))? r.items : ITEMS; }
+function itemsOf(id){ return itemsOfRoom(roomOfComp(id)); }
+function ownItems(r){ if(!Array.isArray(r.items)) r.items=JSON.parse(JSON.stringify(ITEMS)); return r.items; }
 function status(id){
   const d=S.data[id]||{};
-  const vals=ITEMS.map(i=>d[i.k]);
+  const vals=itemsOf(id).map(i=>d[i.k]);
+  if(!vals.length) return (d.note||'').trim()?'warn':'none';
   if(vals.includes(0)) return 'bad';
   if((d.note||'').trim()) return 'warn';
   if(vals.every(v=>v===1)) return 'ok';
@@ -291,7 +331,7 @@ async function runScan(comps,btn){
       else { setAuto(d,'network',0,ts); setAuto(d,'power',null,ts); down++; }
     });
     save(); render();
-    const cf=ids.filter(id=>ITEMS.some(i=>conflictOf(S.data[id]||{},i.k))).length;
+    const cf=ids.filter(id=>itemsOf(id).some(i=>conflictOf(S.data[id]||{},i.k))).length;
     toast(`הבדיקה הסתיימה: ${up} ענו, ${down} לא ענו`+(cf?` · ${cf} סתירות מול סימון ידני (⚠)`:''));
   }catch(e){
     btn.disabled=false; btn.textContent=label;
@@ -365,6 +405,7 @@ function renderRoom(){
      <span class="spacer"></span>
      <span id="mapTools"></span>
      <button class="btn" id="scanRoom">🔍 בדוק רשת</button>
+     <button class="btn" id="tplBtn" title="עריכת הבדיקות של כל המחשבים בחדר">🧩 מחשב דוגמה</button>
      <button class="btn" id="addPc">+ הוסף מחשב</button>
      <button class="btn danger" id="delRoom">🗑 מחק חדר</button>
    </div>
@@ -372,6 +413,7 @@ function renderRoom(){
   $('#flt').value=V.filter; $('#q').value=V.q;
   $('#backBtn').onclick=()=>go('rooms',null);
   $('#scanRoom').onclick=()=>runScan(r.comps,$('#scanRoom'));
+  $('#tplBtn').onclick=openTpl;
   $('#delRoom').onclick=()=>{
     if(!confirm('למחוק את "'+r.name+'" עם כל '+r.comps.length+' המחשבים שבו?')) return;
     r.comps.forEach(p=>delete S.data[p.id]);
@@ -418,15 +460,31 @@ function togHtml(id,i){
   const tip=srcText(d,i.k);
   return `<button class="t${cf?' cf':''}" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt}${tip?' | '+tip:''} (לחץ להחלפה)" aria-label="${i.q}: ${txt}${tip?'. '+tip:''}"><span class="g">${g}</span>${i.s}<span class="m">${mk}</span></button>`;
 }
+/* שדה נוסף לבדיקה: הערות מרובות שורות / "התחבר ב" עם בחירת מחשב אחר */
+function extraOne(id,i,dl){
+  const v=((S.data[id]||{}).x||{})[i.k];
+  if(i.ext==='note') return `<div class="xw"><label>${esc(i.s)} – הערות</label><textarea data-xid="${id}" data-xk="${i.k}" rows="2" placeholder="הערות על ${esc(i.s)} (אפשר לכתוב כמה שורות)…" aria-label="הערות ${esc(i.s)} – ${id}">${esc(v)}</textarea></div>`;
+  if(i.ext==='pc') return `<div class="xw"><label>${esc(i.s)} – התחבר ב:</label><input type="text" list="${dl}" data-xid="${id}" data-xk="${i.k}" value="${esc(v)}" placeholder="בחר מספר מחשב אחר או כתוב…" aria-label="התחבר ב – ${id}"></div>`;
+  return '';
+}
+function bindExtras(root){
+  root.querySelectorAll('[data-xk]').forEach(el=>el.oninput=()=>{
+    const id=el.dataset.xid,k=el.dataset.xk,d=rec(id),v=el.value;
+    d.x=d.x||{}; if(v.trim()) d.x[k]=v; else delete d.x[k];
+    touch(id);
+  });
+}
 function drawList(r,list){
-  $('#content').innerHTML = list.length? `<div class="list">
+  const items=itemsOfRoom(r), exItems=items.filter(i=>i.ext);
+  $('#content').innerHTML = list.length? `${exItems.some(i=>i.ext==='pc')?`<datalist id="dlRoom">${r.comps.map(p=>`<option value="${esc(p.id)}">`).join('')}</datalist>`:''}<div class="list">
     <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span></div>
     ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
       <span class="nm">${p.id}</span>
-      <span class="tg">${ITEMS.map(i=>togHtml(p.id,i)).join('')}</span>
+      <span class="tg">${items.map(i=>togHtml(p.id,i)).join('')}</span>
       <input type="text" class="note" data-note="${p.id}" placeholder="הערה / תקלה נוספת…" value="${esc((S.data[p.id]||{}).note)}" aria-label="הערה ל-${p.id}">
       <span class="stc">${chipHtml(st)}</span>
       <button class="edit" data-open="${p.id}" title="פרטים, 'הכל תקין' ומחיקת מחשב" aria-label="פתח ${p.id}">⋯</button>
+      ${exItems.length?`<div class="ex">${exItems.map(i=>extraOne(p.id,i,'dlRoom')).join('')}</div>`:''}
     </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
   document.querySelectorAll('.t').forEach(b=>b.onclick=()=>{
     const d=rec(b.dataset.id),k=b.dataset.k,cur=d[k];
@@ -438,6 +496,7 @@ function drawList(r,list){
     const row=inp.closest('.li'); $('.stc',row).innerHTML=chipHtml(status(inp.dataset.note)); $('#sum').innerHTML=['ok','part','warn','bad','none'].map(k=>chipHtml(k,stats(r)[k])).join('');
   });
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
+  bindExtras($('#content'));
 }
 function drawMap(r,list){
   const show=new Set(list.map(p=>p.id));
@@ -472,16 +531,16 @@ function openDlg(id){
   curId=id; const dlg=$('#dlg'); drawDlg(); if(!dlg.open) dlg.showModal();
 }
 function drawDlg(){
-  const id=curId, d=S.data[id]||{};
+  const id=curId, d=S.data[id]||{}, items=itemsOf(id), sibs=siblings().filter(x=>x!==id);
   $('#dlgTitle').textContent=id;
   $('#dlgStatus').innerHTML=chipHtml(status(id));
-  $('#dlgBody').innerHTML=ITEMS.map(i=>`
+  $('#dlgBody').innerHTML=`<datalist id="dlDlg">${sibs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`+items.map(i=>`
     <div class="it"><span class="q">${i.q}</span>
       <span class="segs" role="group" aria-label="${i.q}">
         <button data-k="${i.k}" data-v="1" aria-pressed="${d[i.k]===1}">✓ תקין</button>
         <button data-k="${i.k}" data-v="0" aria-pressed="${d[i.k]===0}">✗ תקול</button>
         <button data-k="${i.k}" data-v="" aria-pressed="${d[i.k]===undefined}">לא נבדק</button>
-      </span><span class="src${conflictOf(d,i.k)?' cf':''}">${srcText(d,i.k)}</span></div>`).join('')+`
+      </span><span class="src${conflictOf(d,i.k)?' cf':''}">${srcText(d,i.k)}</span>${extraOne(id,i,'dlDlg')}</div>`).join('')+`
     <div><label for="dnote" style="font-weight:600">הערה / תקלה נוספת</label>
     <textarea id="dnote" placeholder="למשל: מסך מהבהב, חסר כבל חשמל, רמקול לא עובד…">${esc(d.note)}</textarea></div>
     <div class="row"><button class="btn sm" id="allOk">✓ סמן הכל תקין</button><button class="btn sm" id="clr">נקה בדיקות</button><span class="ts">עודכן: ${fmt(d.ts)}</span></div>`;
@@ -489,9 +548,10 @@ function drawDlg(){
     setManual(id,b.dataset.k,b.dataset.v===''?undefined:+b.dataset.v);
     touch(id); drawDlg(); bg();
   });
+  bindExtras($('#dlgBody'));
   $('#dnote').oninput=e=>{ const dd=rec(id),v=e.target.value; if(v.trim()) dd.note=v; else delete dd.note; touch(id); $('#dlgStatus').innerHTML=chipHtml(status(id)); bg(); };
-  $('#allOk').onclick=()=>{ ITEMS.forEach(i=>setManual(id,i.k,1)); touch(id); drawDlg(); bg(); };
-  $('#clr').onclick=()=>{ ITEMS.forEach(i=>setManual(id,i.k,undefined)); touch(id); drawDlg(); bg(); };
+  $('#allOk').onclick=()=>{ items.forEach(i=>setManual(id,i.k,1)); touch(id); drawDlg(); bg(); };
+  $('#clr').onclick=()=>{ items.forEach(i=>setManual(id,i.k,undefined)); touch(id); drawDlg(); bg(); };
 }
 function bg(){ if(V.tab==='rooms'&&V.room) refresh(); else if(V.tab==='issues') renderIssues(); else if(V.tab==='rooms') renderOverview(); }
 function siblings(){ const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); return r?r.comps.map(p=>p.id):[curId]; }
@@ -505,6 +565,41 @@ $('#dlgDel').onclick=()=>{
   const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); r.comps=r.comps.filter(p=>p.id!==curId); delete S.data[curId]; save(); $('#dlg').close();
 };
 
+/* ===== מחשב דוגמה (תבנית הבדיקות של החדר) ===== */
+let tplRoom=null;
+function openTpl(){ tplRoom=V.room; drawTpl(); $('#tpl').showModal(); }
+function drawTpl(focusLast){
+  const r=room(tplRoom); if(!r) return; const items=itemsOfRoom(r);
+  $('#tplTitle').textContent='🧩 מחשב דוגמה · '+r.name;
+  $('#tplBody').innerHTML=`<p class="sub" style="margin:0">זה המחשב ה"דוגמה" של החדר. כל בדיקה שתוסיף, תשנה או תמחק כאן תחול מיד על כל <b>${r.comps.length}</b> המחשבים בחדר.</p>
+   <div class="prev" aria-label="תצוגה מקדימה">${items.map(i=>`<span class="t"><span class="g">–</span>${esc(i.s)}${i.ext?'<span class="m">✎</span>':''}</span>`).join('')}</div>
+   <div class="thd"><span>שם הבדיקה</span><span>שם קצר</span><span>שדה נוסף</span><span></span></div>
+   ${items.map((it,ix)=>`<div class="trow">
+     <input type="text" data-ix="${ix}" data-f="q" value="${esc(it.q)}" aria-label="שם הבדיקה">
+     <input type="text" data-ix="${ix}" data-f="s" value="${esc(it.s)}" aria-label="שם קצר">
+     <select data-ix="${ix}" data-f="ext" aria-label="שדה נוסף"><option value="">ללא</option><option value="note"${it.ext==='note'?' selected':''}>הערות (כמה שורות)</option><option value="pc"${it.ext==='pc'?' selected':''}>התחבר ב… (בחירת מחשב)</option></select>
+     <button class="btn danger sm" data-del="${ix}" aria-label="מחק בדיקה">✕</button></div>`).join('')}
+   <div class="row"><button class="btn primary" id="tplAdd">+ הוסף בדיקה לכל המחשבים</button></div>`;
+  $('#tplBody').querySelectorAll('[data-f]').forEach(el=>{
+    const apply=()=>{ const it=ownItems(r)[+el.dataset.ix]; if(!it) return; const f=el.dataset.f;
+      if(f==='ext'){ if(el.value) it.ext=el.value; else delete it.ext; }
+      else it[f]=el.value.trim()||it[f];
+      save(); };
+    if(el.dataset.f==='ext') el.onchange=()=>{ apply(); drawTpl(); }; else el.oninput=apply;
+  });
+  $('#tplBody').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+    const arr=ownItems(r), it=arr[+b.dataset.del];
+    if(arr.length<=1){ toast('חייבת להישאר לפחות בדיקה אחת'); return; }
+    if(!confirm('למחוק את הבדיקה "'+it.q+'" מכל '+r.comps.length+' המחשבים בחדר? (הנתונים שנשמרו לא יימחקו, רק יוסתרו)')) return;
+    arr.splice(+b.dataset.del,1); save(); drawTpl();
+  });
+  $('#tplAdd').onclick=()=>{ ownItems(r).push({k:'c'+Date.now().toString(36),q:'בדיקה חדשה',s:'חדש'}); save(); drawTpl(true); };
+  if(focusLast){ const a=$('#tplBody').querySelectorAll('[data-f="q"]'); const l=a[a.length-1]; if(l){ l.focus(); l.select(); } }
+}
+$('#tplX').onclick=$('#tplDone').onclick=()=>$('#tpl').close();
+$('#tpl').addEventListener('click',e=>{ if(e.target===$('#tpl')) $('#tpl').close(); });
+$('#tpl').addEventListener('close',()=>{ if(V.tab==='rooms'&&V.room) renderRoom(); else bg(); });
+
 /* ===== תקלות והערות ===== */
 function issueRows(){
   const out=[];
@@ -514,13 +609,14 @@ function issueRows(){
 function renderIssues(){
   const rows=issueRows();
   const byRoom=S.rooms.map(r=>({r,items:rows.filter(x=>x.r===r)})).filter(g=>g.items.length);
-  const faultText=d=>ITEMS.filter(i=>d[i.k]===0).map(i=>i.s).join(', ');
+  const faultText=(d,r)=>itemsOfRoom(r).filter(i=>d[i.k]===0).map(i=>i.s).join(', ');
+  const xText=(d,r)=>itemsOfRoom(r).filter(i=>i.ext&&d.x&&d.x[i.k]).map(i=>`<div style="white-space:pre-wrap;color:var(--muted);font-size:14px">${esc(i.s)}${i.ext==='pc'?' · התחבר ב':''}: ${esc(d.x[i.k])}</div>`).join('');
   $('#main').innerHTML=`<div class="row"><div><h2>תקלות והערות</h2><p class="sub">${rows.length} מחשבים עם תקלה או הערה, מכל החדרים.</p></div><span class="spacer"></span>
     <button class="btn" id="csv">⬇ ייצוא כל המחשבים ל-CSV</button></div>
     ${byRoom.length? byRoom.map(g=>`<section class="group"><h3>${esc(g.r.name)} ${g.r.sub?'· '+esc(g.r.sub):''}</h3><div class="list">
       ${g.items.map(x=>`<div class="li" style="grid-template-columns:150px 1fr 112px 38px">
         <span class="nm">${x.p.id}</span>
-        <span>${faultText(x.d)?`<b style="color:var(--bad)">לא תקין: ${faultText(x.d)}</b>`:''}${faultText(x.d)&&x.d.note?' · ':''}${esc(x.d.note)}</span>
+        <span>${faultText(x.d,x.r)?`<b style="color:var(--bad)">לא תקין: ${faultText(x.d,x.r)}</b>`:''}${faultText(x.d,x.r)&&x.d.note?' · ':''}${esc(x.d.note)}${xText(x.d,x.r)}</span>
         <span class="stc">${chipHtml(x.st)}</span>
         <button class="edit" data-open="${x.p.id}" aria-label="פתח ${x.p.id}">⋯</button></div>`).join('')}</div></section>`).join('')
       : '<div class="list"><p class="empty">אין תקלות או הערות פתוחות 🎉</p></div>'}`;
@@ -530,10 +626,17 @@ function renderIssues(){
 function exportCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const lab=v=>v===1?'תקין':v===0?'תקול':'לא נבדק';
-  const lines=[['חדר','מחשב','עכבר','מקלדת','נדלק','רשת מקומית','סטטוס','הערה','עודכן'].map(q).join(',')];
-  S.rooms.forEach(r=>r.comps.forEach(p=>{const d=S.data[p.id]||{};
-    lines.push([r.name,p.id,...ITEMS.map(i=>lab(d[i.k])),STAT[status(p.id)].t,d.note||'',d.ts?fmt(d.ts):''].map(q).join(','));}));
-  download('computer-rooms-report.csv','﻿'+lines.join('\r\n'),'text/csv;charset=utf-8');
+  const cols=[]; S.rooms.forEach(r=>itemsOfRoom(r).forEach(i=>{ if(!cols.some(c=>c.k===i.k)) cols.push({k:i.k,q:i.q,ext:i.ext}); }));
+  const head=['חדר','מחשב'];
+  cols.forEach(c=>{ head.push(c.q); if(c.ext) head.push(c.q+(c.ext==='pc'?' – התחבר ב':' – הערות')); });
+  head.push('סטטוס','הערה','עודכן');
+  const lines=[head.map(q).join(',')];
+  S.rooms.forEach(r=>{ const its=itemsOfRoom(r); r.comps.forEach(p=>{const d=S.data[p.id]||{};
+    const row=[r.name,p.id];
+    cols.forEach(c=>{ const it=its.find(i=>i.k===c.k); row.push(it?lab(d[c.k]):''); if(c.ext) row.push(it&&it.ext?((d.x||{})[c.k]||''):''); });
+    row.push(STAT[status(p.id)].t,d.note||'',d.ts?fmt(d.ts):'');
+    lines.push(row.map(q).join(','));}); });
+  download('computer-rooms-report.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8');
 }
 function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
 
@@ -546,7 +649,7 @@ function renderData(){
   $('#bk').onclick=()=>download('computer-rooms-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({app:'computerRooms',v:1,...S}),'application/json');
   $('#csv2').onclick=exportCsv;
   $('#ld').onchange=e=>{ const f=e.target.files[0]; if(!f) return; const fr=new FileReader();
-    fr.onload=()=>{ try{ const o=JSON.parse(fr.result); if(!o.rooms||!o.data) throw 0; if(!confirm('הטעינה תחליף את כל הנתונים הנוכחיים. להמשיך?')) return; S={rooms:o.rooms,data:o.data,seeded:{room:true}}; save(); toast('הגיבוי נטען'); go('rooms',null);}catch(_){ toast('קובץ גיבוי לא תקין'); } };
+    fr.onload=()=>{ try{ const o=JSON.parse(fr.result); if(!o.rooms||!o.data) throw 0; if(!confirm('הטעינה תחליף את כל הנתונים הנוכחיים. להמשיך?')) return; S={rooms:o.rooms,data:o.data,seeded:{room:true}}; migrateRooms(); save(); toast('הגיבוי נטען'); go('rooms',null);}catch(_){ toast('קובץ גיבוי לא תקין'); } };
     fr.readAsText(f); };
   $('#rst').onclick=()=>{ if(confirm('למחוק את כל סימוני הבדיקה וההערות? (פריסת החדרים תישמר)')){ S.data={}; save(); toast('הבדיקות אופסו'); } };
 }
