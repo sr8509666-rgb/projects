@@ -146,6 +146,33 @@ textarea{min-height:84px;resize:vertical}
 .prev{display:flex;gap:6px;flex-wrap:wrap;padding:10px;border:1px dashed var(--accent);border-radius:10px;background:var(--accent-l)}
 .prev .t{pointer-events:none}
 
+/* ייצוא */
+#exp{width:min(660px,94vw)}
+.cklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+label.ck{display:flex;gap:7px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer;background:#fff}
+label.ck:hover{border-color:var(--accent)}
+label.ck:has(input:checked){background:var(--accent-l);border-color:var(--accent)}
+#expTypes.off{opacity:.45;pointer-events:none}
+#printArea{display:none}
+body.printing #printArea{display:block}
+body.printing>*:not(#printArea){display:none!important}
+#printArea{direction:rtl;font-family:"Segoe UI",Heebo,Arial,sans-serif;color:#000;background:#fff;font-size:11px}
+#printArea h1{font-size:20px;margin:0 0 2px}
+#printArea .rp-meta{margin:0 0 12px;color:#444}
+#printArea h2{font-size:15px;margin:16px 0 6px;break-after:avoid}
+#printArea h2 small{font-weight:400;color:#555}
+table.rp{width:100%;border-collapse:collapse}
+table.rp th{background:#1f4e78!important;color:#fff!important;padding:4px 6px;border:1px solid #888;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rp td{padding:3px 6px;border:1px solid #aaa;vertical-align:top;text-align:center}
+table.rp td.id{font-weight:700;direction:ltr}
+table.rp td.txt{text-align:right;white-space:pre-wrap}
+table.rp td.ok{background:#e3f5ea!important;color:#1f8a4c;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rp td.bad{background:#fbe7e7!important;color:#c93a3a;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rp td.warn{background:#fff0db!important;color:#b8690a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rp thead{display:table-header-group}
+table.rp tr{break-inside:avoid}
+@page{size:A4 landscape;margin:10mm}
+
 /* issues */
 .group{margin-bottom:18px}
 .group h3{margin:0 0 6px;font-size:17px}
@@ -191,6 +218,12 @@ textarea{min-height:84px;resize:vertical}
   <div class="dh"><b id="tplTitle" style="direction:rtl"></b><button class="x" id="tplX" aria-label="סגור">×</button></div>
   <div class="db" id="tplBody"></div>
   <div class="df"><span class="ts">השינויים נשמרים אוטומטית</span><span class="spacer"></span><button class="btn primary" id="tplDone">סגור</button></div>
+</dialog>
+
+<dialog id="exp" aria-labelledby="expTitle">
+  <div class="dh"><b id="expTitle" style="direction:rtl">⬇ ייצוא נתונים</b><button class="x" id="expX" aria-label="סגור">×</button></div>
+  <div class="db" id="expBody"></div>
+  <div class="df"><button class="btn primary" id="expGo">⬇ ייצוא</button><button class="btn" id="expCancel">ביטול</button><span class="spacer"></span></div>
 </dialog>
 
 <script>
@@ -356,6 +389,7 @@ function renderOverview(){
   $('#main').innerHTML=`
    <div class="row"><div><h2>כל החדרים</h2><p class="sub">${S.rooms.length} חדרים · ${tot.total} מחשבים. לחץ על חדר כדי לראות את כל המחשבים שבו.</p></div><span class="spacer"></span>
    <button class="btn" id="scanAll">🔍 בדוק רשת</button>
+   <button class="btn" id="expAllBtn">⬇ ייצוא Excel / PDF</button>
    <button class="btn" id="addRoom">+ הוסף חדר</button></div>
    <div class="summary">${['ok','part','warn','bad','none'].map(k=>chipHtml(k,tot[k])).join('')}</div>
    <div class="grid">${S.rooms.map(r=>{const s=stats(r),pc=k=>(s[k]/s.total*100)||0;return `
@@ -366,6 +400,7 @@ function renderOverview(){
      </button>`}).join('')}</div>`;
   document.querySelectorAll('.room').forEach(b=>b.onclick=()=>go('rooms',b.dataset.room));
   $('#scanAll').onclick=()=>runScan(S.rooms.flatMap(x=>x.comps),$('#scanAll'));
+  $('#expAllBtn').onclick=()=>openExport({mode:'all'});
   $('#addRoom').onclick=()=>{
     const name=prompt('שם החדר החדש (למשל: חדר מחשבים F):'); if(!name||!name.trim()) return;
     const letter=prompt('אות/קוד לחדר, באנגלית (לשמות המחשבים, למשל F):', name.trim().slice(-1).toUpperCase()); if(!letter||!letter.trim()) return;
@@ -405,6 +440,7 @@ function renderRoom(){
      <span class="spacer"></span>
      <span id="mapTools"></span>
      <button class="btn" id="scanRoom">🔍 בדוק רשת</button>
+     <button class="btn" id="expRoom">⬇ ייצוא</button>
      <button class="btn" id="tplBtn" title="עריכת הבדיקות של כל המחשבים בחדר">🧩 מחשב דוגמה</button>
      <button class="btn" id="addPc">+ הוסף מחשב</button>
      <button class="btn danger" id="delRoom">🗑 מחק חדר</button>
@@ -414,6 +450,7 @@ function renderRoom(){
   $('#backBtn').onclick=()=>go('rooms',null);
   $('#scanRoom').onclick=()=>runScan(r.comps,$('#scanRoom'));
   $('#tplBtn').onclick=openTpl;
+  $('#expRoom').onclick=()=>openExport({rooms:[r.id],mode:'all'});
   $('#delRoom').onclick=()=>{
     if(!confirm('למחוק את "'+r.name+'" עם כל '+r.comps.length+' המחשבים שבו?')) return;
     r.comps.forEach(p=>delete S.data[p.id]);
@@ -612,7 +649,8 @@ function renderIssues(){
   const faultText=(d,r)=>itemsOfRoom(r).filter(i=>d[i.k]===0).map(i=>i.s).join(', ');
   const xText=(d,r)=>itemsOfRoom(r).filter(i=>i.ext&&d.x&&d.x[i.k]).map(i=>`<div style="white-space:pre-wrap;color:var(--muted);font-size:14px">${esc(i.s)}${i.ext==='pc'?' · התחבר ב':''}: ${esc(d.x[i.k])}</div>`).join('');
   $('#main').innerHTML=`<div class="row"><div><h2>תקלות והערות</h2><p class="sub">${rows.length} מחשבים עם תקלה או הערה, מכל החדרים.</p></div><span class="spacer"></span>
-    <button class="btn" id="csv">⬇ ייצוא כל המחשבים ל-CSV</button></div>
+    <button class="btn primary" id="expIss">⬇ ייצוא Excel / PDF</button>
+    <button class="btn" id="csv">⬇ CSV</button></div>
     ${byRoom.length? byRoom.map(g=>`<section class="group"><h3>${esc(g.r.name)} ${g.r.sub?'· '+esc(g.r.sub):''}</h3><div class="list">
       ${g.items.map(x=>`<div class="li" style="grid-template-columns:150px 1fr 112px 38px">
         <span class="nm">${x.p.id}</span>
@@ -622,6 +660,7 @@ function renderIssues(){
       : '<div class="list"><p class="empty">אין תקלות או הערות פתוחות 🎉</p></div>'}`;
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
   $('#csv').onclick=exportCsv;
+  $('#expIss').onclick=()=>openExport({mode:'issues'});
 }
 function exportCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
@@ -639,6 +678,159 @@ function exportCsv(){
   download('computer-rooms-report.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8');
 }
 function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
+
+/* ===== ייצוא ל-Excel (.xlsx) ו-PDF ===== */
+const labV=v=>v===1?'תקין':v===0?'תקול':'לא נבדק';
+function faultTypes(){
+  const seen=new Map(); S.rooms.forEach(r=>itemsOfRoom(r).forEach(i=>{ if(!seen.has(i.k)) seen.set(i.k,i.s); }));
+  return [...seen].map(([k,t])=>({v:'f:'+k,t:t+' תקול'})).concat([{v:'note',t:'יש הערה כללית'},{v:'unchecked',t:'לא נבדק (חלקי או כלל לא)'}]);
+}
+function buildReport(roomIds,mode,types){
+  const out=[];
+  S.rooms.filter(r=>roomIds.includes(r.id)).forEach(r=>{
+    const its=itemsOfRoom(r);
+    const rows=[...r.comps].sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true})).map(p=>{
+      const d=S.data[p.id]||{}, st=status(p.id);
+      return {p,d,st,faults:its.filter(i=>d[i.k]===0)};
+    }).filter(x=>{
+      if(mode==='all') return true;
+      if(mode==='issues') return x.st==='bad'||x.st==='warn';
+      return types.some(t=> t==='note' ? !!(x.d.note||'').trim()
+        : t==='unchecked' ? its.some(i=>x.d[i.k]===undefined)
+        : its.some(i=>i.k===t.slice(2)&&x.d[i.k]===0));
+    });
+    if(rows.length) out.push({r,its,rows});
+  });
+  return out;
+}
+function reportTable(g){
+  const {its,rows}=g, head=['מחשב'];
+  its.forEach(i=>{ head.push(i.s); if(i.ext) head.push(i.s+(i.ext==='pc'?' – התחבר ב':' – הערות')); });
+  head.push('תקלות','סטטוס','הערה כללית','עודכן');
+  const body=rows.map(({p,d,st,faults})=>{
+    const c=[{t:p.id,c:'id'}];
+    its.forEach(i=>{ const v=d[i.k]; c.push({t:labV(v),c:v===1?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'}); });
+    c.push({t:faults.map(i=>i.s).join(', '),c:faults.length?'bad':''},
+           {t:STAT[st].t,c:st==='ok'?'ok':st==='bad'?'bad':st==='warn'?'warn':''},
+           {t:d.note||'',c:'txt'},{t:d.ts?fmt(d.ts):'',c:''});
+    return c;
+  });
+  return {head,body};
+}
+/* --- כתיבת xlsx אמיתי בלי ספריות חיצוניות (zip ללא דחיסה) --- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(files){
+  const enc=new TextEncoder(), parts=[], cen=[]; let off=0;
+  const u16=v=>[v&255,(v>>8)&255], u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), data=enc.encode(f.data), crc=crc32(data);
+    const lh=Uint8Array.from([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0)]);
+    parts.push(lh,nm,data);
+    cen.push(Uint8Array.from([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
+    off+=lh.length+nm.length+data.length;
+  });
+  const cdSize=cen.reduce((a,b)=>a+b.length,0);
+  const end=Uint8Array.from([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdSize),...u32(off),...u16(0)]);
+  const all=[...parts,...cen,end], out=new Uint8Array(all.reduce((a,b)=>a+b.length,0)); let o=0;
+  all.forEach(b=>{out.set(b,o);o+=b.length;}); return out;
+}
+const xe=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const colL=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
+const XS={'':2,id:2,txt:2,ok:4,bad:3,warn:5};
+function sheetXml(t){
+  const widths=t.head.map((h,i)=>i===0?14:/הערות|התחבר|הערה/.test(h)?40:h==='תקלות'?22:h==='עודכן'?18:12);
+  const all=[t.head.map(h=>({t:h,s:1}))].concat(t.body.map(r=>r.map(c=>({t:c.t,s:XS[c.c]??2}))));
+  const rowsX=all.map((r,ri)=>`<row r="${ri+1}"${ri===0?' ht="22" customHeight="1"':''}>`+r.map((c,ci)=>{
+    const ref=colL(ci)+(ri+1);
+    return c.t===''?`<c r="${ref}" s="${c.s}"/>`:`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xe(c.t)}</t></is></c>`;
+  }).join('')+'</row>').join('');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsX}</sheetData></worksheet>`;
+}
+function makeXlsx(rep){
+  const used=new Set(), names=rep.map(g=>{
+    let n=(g.r.name||g.r.id).replace(/[\\\/\?\*\[\]:]/g,' ').trim().slice(0,28)||'חדר', b=n, k=2;
+    while(used.has(n.toLowerCase())) n=b+' ('+(k++)+')'; used.add(n.toLowerCase()); return n; });
+  const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships', M='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const border='<border><left style="thin"><color rgb="FFBFC7D1"/></left><right style="thin"><color rgb="FFBFC7D1"/></right><top style="thin"><color rgb="FFBFC7D1"/></top><bottom style="thin"><color rgb="FFBFC7D1"/></bottom><diagonal/></border>';
+  const fill=c=>`<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const xf=(font,fl,al)=>`<xf numFmtId="0" fontId="${font}" fillId="${fl}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment ${al} wrapText="1"/></xf>`;
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="${M}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('FF1F4E78')}${fill('FFFBE7E7')}${fill('FFE3F5EA')}${fill('FFFFF0DB')}</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${border}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>${xf(1,2,'horizontal="center" vertical="center"')}${xf(0,0,'vertical="top"')}${xf(0,3,'horizontal="center" vertical="top"')}${xf(0,4,'horizontal="center" vertical="top"')}${xf(0,5,'horizontal="center" vertical="top"')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const files=[
+    {name:'[Content_Types].xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${rep.map((g,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`},
+    {name:'_rels/.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+    {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${M}" xmlns:r="${R}"><bookViews><workbookView/></bookViews><sheets>${names.map((n,i)=>`<sheet name="${xe(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
+    {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rep.map((g,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${rep.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`},
+    {name:'xl/styles.xml',data:styles}
+  ].concat(rep.map((g,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheetXml(reportTable(g))})));
+  return zipStore(files);
+}
+function downloadBlob(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800); }
+function reportHtml(rep,desc){
+  return `<h1>דוח חדרי מחשבים</h1><p class="rp-meta">${esc(desc)} · ${esc(fmt(Date.now()))}</p>`+rep.map(g=>{
+    const t=reportTable(g);
+    return `<section><h2>${esc(g.r.name)}${g.r.sub?' · '+esc(g.r.sub):''} <small>(${g.rows.length} מחשבים)</small></h2><table class="rp"><thead><tr>${t.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.body.map(r=>`<tr>${r.map(c=>`<td class="${c.c}">${esc(c.t)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  }).join('');
+}
+function printReport(html){
+  let a=document.getElementById('printArea'); if(a) a.remove();
+  a=document.createElement('div'); a.id='printArea'; a.innerHTML=html; document.body.appendChild(a);
+  const done=()=>{ document.body.classList.remove('printing'); a.remove(); window.removeEventListener('afterprint',done); };
+  window.addEventListener('afterprint',done);
+  document.body.classList.add('printing');
+  setTimeout(()=>window.print(),80);
+}
+/* --- חלון הייצוא --- */
+let EXP={rooms:[],mode:'all',types:[],fmt:'xlsx'};
+function openExport(o={}){
+  EXP={rooms:o.rooms||S.rooms.map(r=>r.id),mode:o.mode||'all',types:[],fmt:'xlsx'};
+  drawExport(); $('#exp').showModal();
+}
+function expDesc(){
+  const m=EXP.mode==='all'?'כל המחשבים':EXP.mode==='issues'?'מחשבים עם תקלה או הערה':'לפי סוג תקלה: '+faultTypes().filter(t=>EXP.types.includes(t.v)).map(t=>t.t).join(', ');
+  return S.rooms.filter(r=>EXP.rooms.includes(r.id)).map(r=>r.name).join(', ')+' · '+m;
+}
+function drawExport(){
+  const ft=faultTypes(), rd=(n,v,t,chk)=>`<label class="ck"><input type="radio" name="${n}" value="${v}"${chk?' checked':''}> ${t}</label>`;
+  $('#expBody').innerHTML=`
+   <div><div class="row" style="margin-bottom:6px"><b>1. אילו חדרים לייצא?</b><span class="spacer"></span><button class="btn sm" id="expAll" type="button">בחר הכל</button><button class="btn sm" id="expNone" type="button">נקה</button></div>
+     <div class="cklist">${S.rooms.map(r=>`<label class="ck"><input type="checkbox" name="er" value="${esc(r.id)}"${EXP.rooms.includes(r.id)?' checked':''}> ${esc(r.name)} <span class="ts">(${r.comps.length})</span></label>`).join('')}</div></div>
+   <div><b>2. אילו מחשבים לכלול?</b>
+     <div class="cklist" style="margin-top:6px">${rd('em','all','כל המחשבים',EXP.mode==='all')}${rd('em','issues','רק עם תקלה או הערה',EXP.mode==='issues')}${rd('em','types','לפי סוג תקלה',EXP.mode==='types')}</div>
+     <div class="cklist" id="expTypes" style="margin-top:8px">${ft.map(t=>`<label class="ck"><input type="checkbox" name="et" value="${esc(t.v)}"${EXP.types.includes(t.v)?' checked':''}> ${esc(t.t)}</label>`).join('')}</div></div>
+   <div><b>3. פורמט</b><div class="cklist" style="margin-top:6px">${rd('ef','xlsx','📗 Excel (‎.xlsx) – גיליון לכל חדר',true)}${rd('ef','pdf','📄 PDF (דרך חלון ההדפסה)',false)}</div></div>
+   <div class="hint" id="expSum" role="status"></div>`;
+  const b=$('#expBody');
+  b.querySelectorAll('input').forEach(i=>i.onchange=syncExp);
+  $('#expAll').onclick=()=>{ b.querySelectorAll('[name=er]').forEach(i=>i.checked=true); syncExp(); };
+  $('#expNone').onclick=()=>{ b.querySelectorAll('[name=er]').forEach(i=>i.checked=false); syncExp(); };
+  syncExp();
+}
+function syncExp(){
+  const b=$('#expBody');
+  EXP.rooms=[...b.querySelectorAll('[name=er]:checked')].map(i=>i.value);
+  EXP.mode=b.querySelector('[name=em]:checked').value;
+  EXP.types=[...b.querySelectorAll('[name=et]:checked')].map(i=>i.value);
+  EXP.fmt=b.querySelector('[name=ef]:checked').value;
+  $('#expTypes').classList.toggle('off',EXP.mode!=='types');
+  const rep=buildReport(EXP.rooms,EXP.mode,EXP.types), n=rep.reduce((a,g)=>a+g.rows.length,0);
+  let msg=n?`ייוצאו ${n} מחשבים מתוך ${rep.length} חדרים.`:'אין מחשבים שמתאימים לבחירה.';
+  if(!EXP.rooms.length) msg='בחר לפחות חדר אחד.';
+  else if(EXP.mode==='types'&&!EXP.types.length) msg='בחר לפחות סוג תקלה אחד.';
+  else if(EXP.fmt==='pdf'&&n) msg+=' בחלון ההדפסה בחר "שמירה כ-PDF".';
+  $('#expSum').textContent=msg;
+  $('#expGo').disabled=!n;
+}
+$('#expX').onclick=$('#expCancel').onclick=()=>$('#exp').close();
+$('#exp').addEventListener('click',e=>{ if(e.target===$('#exp')) $('#exp').close(); });
+$('#expGo').onclick=()=>{
+  const rep=buildReport(EXP.rooms,EXP.mode,EXP.types); if(!rep.length) return;
+  const day=new Date().toISOString().slice(0,10), single=rep.length===1?'-'+rep[0].r.id:'';
+  if(EXP.fmt==='xlsx'){
+    downloadBlob(`computer-rooms${single}-${day}.xlsx`,new Blob([makeXlsx(rep)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    $('#exp').close(); toast('קובץ Excel נשמר');
+  } else { const h=reportHtml(rep,expDesc()); $('#exp').close(); printReport(h); }
+};
 
 /* ===== גיבוי ===== */
 function renderData(){
