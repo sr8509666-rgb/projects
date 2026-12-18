@@ -1812,12 +1812,19 @@ async function ensureSb(){
   if (window.supabase && supabase.createClient) return;
   await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
 }
-function sharedState(){ const c = {...state}; delete c.current; delete c.tab; delete c.dateMode; return JSON.stringify(c); }
+const RKEY = 'computerRooms.v1';   /* נתוני חדרי המחשבים (נשמרים ע"י computer-rooms.html) */
+function sharedState(){ const c = {...state}; delete c.current; delete c.tab; delete c.dateMode; try { c.roomsData = localStorage.getItem(RKEY); } catch(_){} return JSON.stringify(c); }
 function applyRemote(json){
   try {
     const keep = {current:state.current, tab:state.tab, dateMode:state.dateMode};
-    state = Object.assign(JSON.parse(json), keep); migrate();
+    const obj = JSON.parse(json), rd = obj.roomsData; delete obj.roomsData;
+    state = Object.assign(obj, keep); migrate();
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(_){}
+    try {
+      if (typeof rd === 'string'){
+        if (localStorage.getItem(RKEY) !== rd){ localStorage.setItem(RKEY, rd); const fr = document.getElementById('roomsFrame'); if (fr) fr.remove(); }
+      } else if (localStorage.getItem(RKEY)){ cloud.needPush = true; pushCloud(); }
+    } catch(_){}
     render();
   } catch(e){ setCloudStatus('שגיאה בקבלת נתונים'); }
 }
@@ -1856,6 +1863,7 @@ async function cloudConnect(cfg, email, pass, interactive){
   const useCloud = v && v.json && !(hasLocal && interactive && !confirm('כבר יש נתונים בענן.\n\nאישור = לטעון את נתוני הענן (מה שבמכשיר הזה יוחלף).\nביטול = להעלות את מה שבמכשיר הזה ולדרוס את הענן.'));
   if (useCloud){ applyRemote(v.json); cloud.lastT = v.t; } else await uploadNow();
   cloud.on = true;
+  if (cloud.needPush){ cloud.needPush = false; pushCloud(); }
   clearInterval(cloud.poll); cloud.poll = setInterval(pollCloud, 15000);
   setCloudStatus('מחובר ✓');
 }

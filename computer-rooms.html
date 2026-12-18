@@ -198,7 +198,10 @@ function load(){
   try{ const r=JSON.parse(localStorage.getItem(KEY)); if(r&&r.rooms&&r.data) return r; }catch(e){}
   return {rooms:JSON.parse(JSON.stringify(DEFAULT_ROOMS)), data:{}};
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('לא ניתן לשמור בדפדפן (מצב פרטי?)'); } }
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('לא ניתן לשמור בדפדפן (מצב פרטי?)'); return; }
+  try{ if(window.parent!==window && typeof window.parent.pushCloud==='function') window.parent.pushCloud(); }catch(e){}  /* סנכרון לענן דרך האתר הראשי */
+}
 S = load();
 
 /* ===== חדר "room": מחשבים ממוספרים 100-120, 200-220, 300-320, 400-420, 500-520 (נוסף פעם אחת בלבד) ===== */
