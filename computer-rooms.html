@@ -71,7 +71,7 @@ input[type=search]{width:190px}
 
 /* list */
 .list{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
-.li{display:grid;grid-template-columns:150px auto 1fr 112px 38px;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.li{display:grid;grid-template-columns:150px auto 1fr 112px auto 38px;gap:10px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
 .li:first-child{border-top:0}
 .li.head{background:#f6f8fb;font-size:13px;color:var(--muted);font-weight:700}
 .li .nm{font-weight:700;direction:ltr;text-align:right;font-size:14px}
@@ -85,6 +85,10 @@ input[type=search]{width:190px}
 .it .src{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .it .src.cf{color:var(--warn);font-weight:600}
 .li .note{padding:5px 9px;font-size:14px}
+.li .okb{border:1px solid #a9dcbd;background:var(--ok-l);color:var(--ok);border-radius:8px;height:32px;padding:0 10px;font-weight:700;font-size:14px;white-space:nowrap}
+.li .okb:hover{background:var(--ok);color:#fff}
+.btn.okall{border-color:#a9dcbd;background:var(--ok-l);color:var(--ok)}
+.btn.okall:hover{background:var(--ok);color:#fff;border-color:var(--ok)}
 .li .edit{border:1px solid var(--line);background:#fff;border-radius:8px;height:32px;width:34px}
 .li .edit:hover{border-color:var(--accent)}
 .empty{padding:30px;text-align:center;color:var(--muted)}
@@ -178,9 +182,9 @@ table.rp tr{break-inside:avoid}
 .group h3{margin:0 0 6px;font-size:17px}
 
 @media (max-width:820px){
-  .li{grid-template-columns:1fr auto;grid-template-areas:"nm st" "tg tg" "ex ex" "note note"}
+  .li{grid-template-columns:1fr auto auto;grid-template-areas:"nm ok st" "tg tg tg" "ex ex ex" "note note note"}
   .li.head{display:none}
-  .li .nm{grid-area:nm}.li .tg{grid-area:tg}.li .note{grid-area:note}.li .ex{grid-area:ex}.li .stc{grid-area:st;justify-self:end}
+  .li .okb{grid-area:ok}.li .nm{grid-area:nm}.li .tg{grid-area:tg}.li .note{grid-area:note}.li .ex{grid-area:ex}.li .stc{grid-area:st;justify-self:end}
   .li .edit{display:none}
   .tabs{margin-inline-start:0;width:100%}
   .tab{padding:10px 12px}
@@ -347,6 +351,21 @@ function chipHtml(k,n){ return `<span class="chip ${STAT[k].c}">${n!==undefined?
 let tt; function toast(m){ let t=$('#toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.setAttribute('role','status'); t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 18px;border-radius:10px;z-index:99;font-size:14px'; document.body.appendChild(t);} t.textContent=m; t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',2600); }
 
 
+/* ===== סימון "הכל תקין": מחשב אחד או כמה (חדר שלם), עם אפשרות ביטול ===== */
+function toastUndo(msg,undo){
+  toast(''); const t=$('#toast'); t.textContent=msg+' ';
+  const b=document.createElement('button'); b.textContent='↶ בטל';
+  b.style.cssText='margin-inline-start:10px;background:#fff;color:#1d2733;border:0;border-radius:6px;padding:2px 10px;font-weight:700;cursor:pointer';
+  b.onclick=()=>{ undo(); t.style.display='none'; };
+  t.appendChild(b); t.style.display='block'; clearTimeout(tt); tt=setTimeout(()=>t.style.display='none',9000);
+}
+function markOk(ids,msg){
+  const snap=JSON.stringify(S.data), ts=Date.now();
+  ids.forEach(id=>{ const d=rec(id); itemsOf(id).forEach(i=>setManual(id,i.k,1)); d.ts=ts; });
+  save(); bg();
+  toastUndo(msg,()=>{ S.data=JSON.parse(snap); save(); bg(); toast('הפעולה בוטלה'); });
+}
+
 /* ===== בדיקת רשת אוטומטית (דורש את סוכן הרשת agent.py) ===== */
 const AGENT = 'http://localhost:8765';
 async function runScan(comps,btn){
@@ -439,6 +458,7 @@ function renderRoom(){
      <input type="search" id="q" placeholder="חיפוש מחשב או הערה" aria-label="חיפוש">
      <span class="spacer"></span>
      <span id="mapTools"></span>
+     <button class="btn okall" id="okRoom" title="סימון כל הבדיקות כתקינות בכל מחשבי החדר">✓ הכל תקין בחדר</button>
      <button class="btn" id="scanRoom">🔍 בדוק רשת</button>
      <button class="btn" id="expRoom">⬇ ייצוא</button>
      <button class="btn" id="tplBtn" title="עריכת הבדיקות של כל המחשבים בחדר">🧩 מחשב דוגמה</button>
@@ -449,6 +469,12 @@ function renderRoom(){
   $('#flt').value=V.filter; $('#q').value=V.q;
   $('#backBtn').onclick=()=>go('rooms',null);
   $('#scanRoom').onclick=()=>runScan(r.comps,$('#scanRoom'));
+  $('#okRoom').onclick=()=>{
+    if(!r.comps.length){ toast('אין מחשבים בחדר'); return; }
+    const bad=r.comps.filter(p=>status(p.id)==='bad').length;
+    if(!confirm('לסמן "הכל תקין" בכל '+r.comps.length+' המחשבים ב"'+r.name+'"?'+(bad?'\n\n'+bad+' מחשבים מסומנים כרגע עם תקלה – גם הם יסומנו כתקינים.':'')+'\n\nהערות חופשיות לא יימחקו. אפשר לבטל מיד אחרי הפעולה.')) return;
+    markOk(r.comps.map(p=>p.id),'כל '+r.comps.length+' המחשבים ב'+r.name+' סומנו כתקינים');
+  };
   $('#tplBtn').onclick=openTpl;
   $('#expRoom').onclick=()=>openExport({rooms:[r.id],mode:'all'});
   $('#delRoom').onclick=()=>{
@@ -514,12 +540,13 @@ function bindExtras(root){
 function drawList(r,list){
   const items=itemsOfRoom(r), exItems=items.filter(i=>i.ext);
   $('#content').innerHTML = list.length? `${exItems.some(i=>i.ext==='pc')?`<datalist id="dlRoom">${r.comps.map(p=>`<option value="${esc(p.id)}">`).join('')}</datalist>`:''}<div class="list">
-    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span></div>
+    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span><span></span></div>
     ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
       <span class="nm">${p.id}</span>
       <span class="tg">${items.map(i=>togHtml(p.id,i)).join('')}</span>
       <input type="text" class="note" data-note="${p.id}" placeholder="הערה / תקלה נוספת…" value="${esc((S.data[p.id]||{}).note)}" aria-label="הערה ל-${p.id}">
       <span class="stc">${chipHtml(st)}</span>
+      <button class="okb" data-ok="${p.id}" title="סמן את כל הבדיקות של ${p.id} כתקינות" aria-label="הכל תקין ב-${p.id}">✓ הכל תקין</button>
       <button class="edit" data-open="${p.id}" title="פרטים, 'הכל תקין' ומחיקת מחשב" aria-label="פתח ${p.id}">⋯</button>
       ${exItems.length?`<div class="ex">${exItems.map(i=>extraOne(p.id,i,'dlRoom')).join('')}</div>`:''}
     </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
@@ -533,6 +560,7 @@ function drawList(r,list){
     const row=inp.closest('.li'); $('.stc',row).innerHTML=chipHtml(status(inp.dataset.note)); $('#sum').innerHTML=['ok','part','warn','bad','none'].map(k=>chipHtml(k,stats(r)[k])).join('');
   });
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
+  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>markOk([b.dataset.ok],b.dataset.ok+' סומן כתקין'));
   bindExtras($('#content'));
 }
 function drawMap(r,list){
