@@ -147,6 +147,7 @@ body.lbl :is(button,h1,h2,h3,label,th,.hint,small,span,b):hover{outline:2px dash
 .wt input[type=checkbox]{margin-top:3px;width:17px;height:17px;flex-shrink:0;cursor:pointer}
 .wt.done{background:var(--ok-bg);border-color:var(--ok)}
 .wt.done .wtt{text-decoration:line-through;opacity:.65}
+.wt{flex-wrap:wrap}.wt .wtt{flex:1;min-width:0}.wmove{display:flex;gap:4px;flex-wrap:wrap;width:100%}
 .wt.late{background:var(--warn-bg);border-color:#d99a00}
 .wtt{flex:1;cursor:pointer;min-width:0;overflow-wrap:anywhere}
 .chip input{margin-inline-end:4px}
@@ -812,6 +813,34 @@ function renderContacts(){
 
 /* ===================== מערכת שבועית ===================== */
 const WDAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
+/* העברת מטלה ליום אחר */
+const inWeek = (t, w) => t.once ? t.once === w : (t.created || w) <= w && !(t.skip && t.skip[w]);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+// היום הבא: אחרי תאריך המטלה, לא לפני היום, ולא בשבת
+function nextDayFor(d){
+  let x = addDays(d, 1);
+  if (x < today()) x = today();
+  if (x.getDay() === 6) x = addDays(x, 1);
+  return x;
+}
+function moveTask(cur, pick, apply){
+  if (!pick){ apply(nextDayFor(cur)); save(); render(); return; }
+  dialog(`<h3>העברה ליום אחר</h3><div class="field"><label>תאריך חדש</label>
+    <input type="date" name="mdate" required min="${isoDate(today())}" value="${isoDate(nextDayFor(cur))}"></div>`,
+  (f) => {
+    const d = parseDate(f.mdate.value);
+    if (!d || d < today()){ alert('צריך לבחור תאריך מהיום והלאה'); return false; }
+    if (d.getDay() === 6){ alert('אי אפשר להעביר לשבת'); return false; }
+    apply(d);
+  });
+}
+// העתק חד-פעמי לתאריך החדש; המטלה השבועית הקבועה נשארת כמו שהיא
+function addOnce(t, d){
+  const w = isoDate(weekStart(d));
+  state.weekly.tasks.push({id:uid(), title:t.title, notes:t.notes || '', from:t.from || '', to:t.to || '', day:d.getDay(), created:w, once:w});
+}
+const moveBtns = attrs => `<button class="btn small" data-wact="move" ${attrs}>⏭ ליום הבא</button><button class="btn small" data-wact="movepick" ${attrs}>📅 ליום אחר</button>`;
+
 function weekStart(d){ const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - x.getDay()); return x; }
 function rollWeek(){
   const W = state.weekly, cur = isoDate(weekStart(today()));
@@ -820,7 +849,7 @@ function rollWeek(){
   while (W.curWeek < cur && guard++ < 80){
     const wk = W.curWeek, done = W.done[wk] || {};
     W.tasks.forEach(t => {
-      if ((t.created || wk) > wk || done[t.id]) return;
+      if (!inWeek(t, wk) || done[t.id]) return;
       const m = W.missed.find(x => x.src === t.id);
       if (m){ m.times++; m.week = wk; m.day = t.day; m.from = t.from; m.title = t.title; }
       else W.missed.push({id:uid(), src:t.id, title:t.title, day:t.day, from:t.from, week:wk, times:1});
@@ -856,13 +885,13 @@ function renderWeekly(){
   const cols = WDAYS.map((name, i) => {
     const d = new Date(start); d.setDate(start.getDate() + i);
     const h = hrsOf(W, wk, i), m = mins(h); total += m;
-    const tasks = W.tasks.filter(t => t.day === i && (t.created || wk) <= wk).sort((a,b) => (a.from || '99').localeCompare(b.from || '99'));
+    const tasks = W.tasks.filter(t => t.day === i && inWeek(t, wk)).sort((a,b) => (a.from || '99').localeCompare(b.from || '99'));
     return `<div class="wday ${i===6?'sat':''} ${isoDate(d)===isoDate(today())?'today':''}">
       <h4>יום ${name}<small>${hebDate(d,false)} · ${d.getDate()}/${d.getMonth()+1}</small></h4>
       <div class="whours">עבודה: <input type="time" data-whour="${i}:from" value="${h.from}"> – <input type="time" data-whour="${i}:to" value="${h.to}"> <b>${fmtH(m)}</b></div>
       ${tasks.map(t => { const dn = !!done[t.id], late = !dn && d < today();
         return `<div class="wt ${dn?'done':late?'late':''}"><input type="checkbox" data-wdone="${t.id}" ${dn?'checked':''} title="סימון: בוצע השבוע">
-          <div class="wtt" data-wact="edit" data-wid="${t.id}">${t.from ? `<b>${t.from}${t.to ? '–' + t.to : ''}</b> ` : ''}${esc(t.title)}${t.notes ? `<div class="hint">${esc(t.notes)}</div>` : ''}</div></div>`; }).join('')}
+          <div class="wtt" data-wact="edit" data-wid="${t.id}">${t.from ? `<b>${t.from}${t.to ? '–' + t.to : ''}</b> ` : ''}${esc(t.title)}${t.notes ? `<div class="hint">${esc(t.notes)}</div>` : ''}</div>${!dn && wk >= cur ? `<div class="wmove">${moveBtns(`data-wid="${t.id}"`)}</div>` : ''}</div>`; }).join('')}
       <button class="btn small" data-wact="add" data-wday="${i}">+ מטלה</button>
     </div>`;
   }).join('');
@@ -918,6 +947,25 @@ function weeklyAct(t){
     render();
   }
   else if (a === 'defhours'){ for (let i = 0; i < 7; i++) W.hoursDefault[i] = hrsOf(W, wk, i); save(); alert('השעות של השבוע הזה נשמרו כברירת מחדל לשבועות הבאים.'); }
+  else if (a === 'move' || a === 'movepick'){
+    const pick = a === 'movepick', ds = t.dataset;
+    if (ds.rid){ // מטלה מפרויקט: משנים את "ימים לפני"
+      const u = lateProjectTasks().find(x => x.p.id === ds.pid && x.r.id === ds.rid); if (!u) return;
+      moveTask(u.d, pick, d => { u.r.days = Math.round((parseDate(u.p.date) - d) / 86400000); });
+    } else if (ds.missed){
+      const m = W.missed.find(x => x.id === ds.missed); if (!m) return;
+      const src = W.tasks.find(x => x.id === m.src) || m;
+      moveTask(addDays(parseDate(m.week), m.day), pick, d => { addOnce({...src, title:m.title}, d); W.missed = W.missed.filter(x => x !== m); });
+    } else {
+      const task = W.tasks.find(x => x.id === ds.wid); if (!task) return;
+      const week = wk;
+      moveTask(addDays(parseDate(week), task.day), pick, d => {
+        addOnce(task, d);
+        if (task.once) W.tasks = W.tasks.filter(x => x !== task);
+        else (task.skip = task.skip || {})[week] = true;
+      });
+    }
+  }
   else if (a === 'mdone'){ W.missed = W.missed.filter(x => x.id !== t.dataset.wid); save(); render(); }
   else if (a === 'mdel'){ if (confirm('להסיר מהרשימה בלי לסמן כבוצע?')){ W.missed = W.missed.filter(x => x.id !== t.dataset.wid); save(); render(); } }
   else if (a === 'pdone'){
@@ -935,6 +983,7 @@ function renderMissed(){
         <div class="what"><b>${esc(m.title)}</b><div class="hint">יום ${WDAYS[m.day]}${m.from ? ' ' + m.from : ''} · שבוע של ${fmtDate(parseDate(m.week))}</div></div>
         ${m.times > 1 ? `<span class="badge b-bad">לא בוצעה ${m.times} שבועות</span>` : ''}
         <button class="btn small" data-wact="mdone" data-wid="${m.id}">✓ בוצע</button>
+        ${moveBtns(`data-missed="${m.id}"`)}
         <button class="btn small danger" data-wact="mdel" data-wid="${m.id}" title="הסרה">🗑</button></div>`).join('')
         : '<div class="empty">אין מטלות שבועיות שלא בוצעו 👍</div>'}
     </div>
@@ -942,7 +991,8 @@ function renderMissed(){
       ${late.length ? late.map(u => `<div class="mrow">
         <div class="what"><b>${esc(u.text)}</b><div class="hint">${esc(u.p.name)} · יעד: ${fmtDate(u.d)}${u.owner ? ' · ' + esc(u.owner) : ''}</div></div>
         <button class="btn small" data-goto="${u.p.id}" data-gtab="${u.t.id}">פתיחה בפרויקט</button>
-        ${u.sc ? `<button class="btn small" data-wact="pdone" data-pid="${u.p.id}" data-tid="${u.t.id}" data-rid="${u.r.id}">✓ בוצע</button>` : ''}</div>`).join('')
+        ${u.sc ? `<button class="btn small" data-wact="pdone" data-pid="${u.p.id}" data-tid="${u.t.id}" data-rid="${u.r.id}">✓ בוצע</button>` : ''}
+        ${moveBtns(`data-pid="${u.p.id}" data-rid="${u.r.id}"`)}</div>`).join('')
         : '<div class="empty">אין מטלות פרויקט באיחור 👍</div>'}
       <p class="hint">הרשימה הזו מתעדכנת לבד מכל הפרויקטים. סימון "בוצע" כאן משנה את הסטטוס בפרויקט עצמו.</p>
     </div>`;
