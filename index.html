@@ -891,7 +891,7 @@ function renderWeekly(){
       <div class="whours">עבודה: <input type="time" data-whour="${i}:from" value="${h.from}"> – <input type="time" data-whour="${i}:to" value="${h.to}"> <b>${fmtH(m)}</b></div>
       ${tasks.map(t => { const dn = !!done[t.id], late = !dn && d < today();
         return `<div class="wt ${dn?'done':late?'late':''}"><input type="checkbox" data-wdone="${t.id}" ${dn?'checked':''} title="סימון: בוצע השבוע">
-          <div class="wtt" data-wact="edit" data-wid="${t.id}">${t.from ? `<b>${t.from}${t.to ? '–' + t.to : ''}</b> ` : ''}${esc(t.title)}${t.notes ? `<div class="hint">${esc(t.notes)}</div>` : ''}</div>${!dn && wk >= cur ? `<div class="wmove">${moveBtns(`data-wid="${t.id}"`)}</div>` : ''}</div>`; }).join('')}
+          <div class="wtt" data-wact="edit" data-wid="${t.id}">${t.from ? `<b>${t.from}${t.to ? '–' + t.to : ''}</b> ` : ''}${esc(t.title)}${t.notes ? `<div class="hint">${esc(t.notes)}</div>` : ''}</div>${!dn && wk >= cur ? `<div class="wmove"><button class="btn small" data-wact="toggle" data-wid="${t.id}" title="לחיצה משנה את סוג המטלה">${t.once ? '📌 יומית' : '🔁 שבועית'}</button>${moveBtns(`data-wid="${t.id}"`)}</div>` : ''}</div>`; }).join('')}
       <button class="btn small" data-wact="add" data-wday="${i}">+ מטלה</button>
     </div>`;
   }).join('');
@@ -904,17 +904,24 @@ function renderWeekly(){
       <button class="btn" data-wact="next">שבוע הבא ←</button>
       <h3 style="margin:0 10px;font-size:17px">${hebDate(start,false)} – ${hebDate(end,false)} <span class="hint" style="font-weight:400">· ${gregDate(start)} – ${gregDate(end)}</span></h3>
       <span style="flex:1"></span>
-      <button class="btn primary" data-wact="add" data-wday="0">+ מטלה שבועית</button>
+      <button class="btn primary" data-wact="add" data-wday="0">+ מטלה חדשה</button>
       <button class="btn small" data-wact="defhours">שמירת שעות השבוע כברירת מחדל</button>
     </div>
     <p class="hint" style="margin-top:0">סמנו ✓ ליד מטלה שבוצעה והיא תצבע בירוק. בסוף השבוע הצבעים מתאפסים, ומטלה שלא סומנה עוברת ל"📌 לא בוצעו". מטלה בצהוב: היום שלה עבר ועוד לא בוצעה.</p>
     <div class="calwrap"><div class="wgrid">${cols}</div></div>`;
 }
 
+// קביעה אם מטלה חוזרת כל שבוע, או שייכת לשבוע אחד בלבד
+function setWeekly(t, on){
+  const cur = isoDate(weekStart(today())), w = wk > cur ? wk : cur;
+  if (on && t.once){ delete t.once; delete t.skip; t.created = w; }
+  else if (!on && !t.once){ t.once = w; t.created = w; delete t.skip; }
+}
+
 function weeklyDialog(t, day){
   const W = state.weekly, isNew = !t;
   t = t || {day:day ?? 0, from:'', to:'', title:'', notes:''};
-  dialog(`<h3>${isNew ? 'מטלה שבועית חדשה' : 'עריכת מטלה שבועית'}</h3>
+  dialog(`<h3>${isNew ? 'מטלה חדשה' : 'עריכת מטלה'}</h3>
     <div class="field"><label>המטלה</label><input name="ttl" required value="${esc(t.title)}"></div>
     <div class="hint" style="margin-bottom:4px">${isNew ? 'ימים (אפשר לסמן כמה)' : 'יום'}</div>
     <div class="chips" style="margin-bottom:10px">${WDAYS.map((n,i) => `<label class="chip"><input type="${isNew?'checkbox':'radio'}" name="dd" value="${i}" ${i===t.day?'checked':''}>${n}</label>`).join('')}</div>
@@ -922,6 +929,7 @@ function weeklyDialog(t, day){
       <div class="field"><label>משעה</label><input type="time" name="tfrom" value="${t.from || ''}"></div>
       <div class="field"><label>עד שעה</label><input type="time" name="tto" value="${t.to || ''}"></div></div>
     <div class="field"><label>הערות</label><input name="tnotes" value="${esc(t.notes || '')}"></div>
+    <label style="display:block;margin-bottom:8px"><input type="checkbox" name="tweekly" ${!isNew && !t.once ? 'checked' : ''}> 🔁 מטלה שבועית (חוזרת כל שבוע)</label>
     ${isNew ? '' : '<label><input type="checkbox" name="tdel"> מחיקת המטלה</label>'}`,
   (f) => {
     if (!isNew && f.tdel.checked){
@@ -932,8 +940,9 @@ function weeklyDialog(t, day){
     if (!title) return false;
     if (!days.length){ alert('צריך לבחור יום'); return false; }
     const data = {title, from:f.tfrom.value, to:f.tto.value, notes:f.tnotes.value.trim()};
-    if (isNew) days.forEach(d => W.tasks.push({id:uid(), day:d, created:isoDate(weekStart(today())), ...data}));
-    else Object.assign(t, data, {day:days[0]});
+    const weekly = f.tweekly.checked, cur = isoDate(weekStart(today())), w = wk > cur ? wk : cur;
+    if (isNew) days.forEach(d => W.tasks.push({id:uid(), day:d, created:w, ...(weekly ? {} : {once:w}), ...data}));
+    else { Object.assign(t, data, {day:days[0]}); setWeekly(t, weekly); }
   });
 }
 
@@ -941,6 +950,10 @@ function weeklyAct(t){
   const W = state.weekly, a = t.dataset.wact;
   if (a === 'add') weeklyDialog(null, +t.dataset.wday);
   else if (a === 'edit') weeklyDialog(W.tasks.find(x => x.id === t.dataset.wid));
+  else if (a === 'toggle'){
+    const x = W.tasks.find(y => y.id === t.dataset.wid); if (!x) return;
+    setWeekly(x, !!x.once); save(); render();
+  }
   else if (a === 'prev' || a === 'next' || a === 'now'){
     if (a === 'now') wk = isoDate(weekStart(today()));
     else { const d = parseDate(wk); d.setDate(d.getDate() + (a === 'next' ? 7 : -7)); wk = isoDate(d); }
