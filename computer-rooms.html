@@ -745,6 +745,27 @@ function reportTable(g){
   });
   return {head,body};
 }
+/* טבלה אחת לכל החדרים – עמודת שם החדר ראשונה */
+function reportTableAll(rep){
+  const cols=[]; rep.forEach(g=>g.its.forEach(i=>{ if(!cols.some(c=>c.k===i.k)) cols.push({k:i.k,s:i.s,ext:i.ext}); }));
+  const head=['חדר','מחשב'];
+  cols.forEach(i=>{ head.push(i.s); if(i.ext) head.push(i.s+(i.ext==='pc'?' – התחבר ב':' – הערות')); });
+  head.push('תקלות','סטטוס','הערה כללית','עודכן');
+  const body=[];
+  rep.forEach(g=>g.rows.forEach(({p,d,st,faults})=>{
+    const has=k=>g.its.some(i=>i.k===k);
+    const c=[{t:g.r.name+(g.r.sub?' · '+g.r.sub:''),c:'id'},{t:p.id,c:'id'}];
+    cols.forEach(i=>{
+      if(!has(i.k)){ c.push({t:'—',c:''}); if(i.ext) c.push({t:'',c:'txt'}); return; }
+      const v=d[i.k]; c.push({t:labV(v),c:v===1?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'});
+    });
+    c.push({t:faults.map(i=>i.s).join(', '),c:faults.length?'bad':''},
+           {t:STAT[st].t,c:st==='ok'?'ok':st==='bad'?'bad':st==='warn'?'warn':''},
+           {t:d.note||'',c:'txt'},{t:d.ts?fmt(d.ts):'',c:''});
+    body.push(c);
+  }));
+  return {head,body};
+}
 /* --- כתיבת xlsx אמיתי בלי ספריות חיצוניות (zip ללא דחיסה) --- */
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
@@ -767,15 +788,18 @@ const xe=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,''
 const colL=n=>{let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;};
 const XS={'':2,id:2,txt:2,ok:4,bad:3,warn:5};
 function sheetXml(t){
-  const widths=t.head.map((h,i)=>i===0?14:/הערות|התחבר|הערה/.test(h)?40:h==='תקלות'?22:h==='עודכן'?18:12);
+  const widths=t.head.map((h,i)=>i===0?(h==='חדר'?24:14):/הערות|התחבר|הערה/.test(h)?40:h==='תקלות'?22:h==='עודכן'?18:12);
   const all=[t.head.map(h=>({t:h,s:1}))].concat(t.body.map(r=>r.map(c=>({t:c.t,s:XS[c.c]??2}))));
   const rowsX=all.map((r,ri)=>`<row r="${ri+1}"${ri===0?' ht="22" customHeight="1"':''}>`+r.map((c,ci)=>{
     const ref=colL(ci)+(ri+1);
     return c.t===''?`<c r="${ref}" s="${c.s}"/>`:`<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xe(c.t)}</t></is></c>`;
   }).join('')+'</row>').join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsX}</sheetData></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rowsX}</sheetData>${t.head[0]==='חדר'?`<autoFilter ref="A1:${colL(t.head.length-1)}${all.length}"/>`:''}</worksheet>`;
 }
-function makeXlsx(rep){
+function makeXlsx(rep,single,faults){
+  let tables=single?[reportTableAll(rep)]:rep.map(reportTable);
+  if(single) rep=[{r:{name:'כל החדרים'}}];
+  else if(faults){ tables=[reportTableAll(faults)].concat(tables); rep=[{r:{name:'כללי'}}].concat(rep); }
   const used=new Set(), names=rep.map(g=>{
     let n=(g.r.name||g.r.id).replace(/[\\\/\?\*\[\]:]/g,' ').trim().slice(0,28)||'חדר', b=n, k=2;
     while(used.has(n.toLowerCase())) n=b+' ('+(k++)+')'; used.add(n.toLowerCase()); return n; });
@@ -790,7 +814,7 @@ function makeXlsx(rep){
     {name:'xl/workbook.xml',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${M}" xmlns:r="${R}"><bookViews><workbookView/></bookViews><sheets>${names.map((n,i)=>`<sheet name="${xe(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`},
     {name:'xl/_rels/workbook.xml.rels',data:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rep.map((g,i)=>`<Relationship Id="rId${i+1}" Type="${R}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${rep.length+1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`},
     {name:'xl/styles.xml',data:styles}
-  ].concat(rep.map((g,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheetXml(reportTable(g))})));
+  ].concat(rep.map((g,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:sheetXml(tables[i])})));
   return zipStore(files);
 }
 function downloadBlob(name,blob){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800); }
@@ -826,7 +850,7 @@ function drawExport(){
    <div><b>2. אילו מחשבים לכלול?</b>
      <div class="cklist" style="margin-top:6px">${rd('em','all','כל המחשבים',EXP.mode==='all')}${rd('em','issues','רק עם תקלה או הערה',EXP.mode==='issues')}${rd('em','types','לפי סוג תקלה',EXP.mode==='types')}</div>
      <div class="cklist" id="expTypes" style="margin-top:8px">${ft.map(t=>`<label class="ck"><input type="checkbox" name="et" value="${esc(t.v)}"${EXP.types.includes(t.v)?' checked':''}> ${esc(t.t)}</label>`).join('')}</div></div>
-   <div><b>3. פורמט</b><div class="cklist" style="margin-top:6px">${rd('ef','xlsx','📗 Excel (‎.xlsx) – גיליון לכל חדר',true)}${rd('ef','pdf','📄 PDF (דרך חלון ההדפסה)',false)}</div></div>
+   <div><b>3. פורמט</b><div class="cklist" style="margin-top:6px">${rd('ef','xlsx','📗 Excel (‎.xlsx) – לשונית "כללי" עם כל התקלות + לשונית לכל חדר',true)}${rd('ef','xlsx1','📗 Excel (‎.xlsx) – לשונית אחת עם כל המחשבים והחדר',false)}${rd('ef','pdf','📄 PDF (דרך חלון ההדפסה)',false)}</div></div>
    <div class="hint" id="expSum" role="status"></div>`;
   const b=$('#expBody');
   b.querySelectorAll('input').forEach(i=>i.onchange=syncExp);
@@ -854,8 +878,8 @@ $('#exp').addEventListener('click',e=>{ if(e.target===$('#exp')) $('#exp').close
 $('#expGo').onclick=()=>{
   const rep=buildReport(EXP.rooms,EXP.mode,EXP.types); if(!rep.length) return;
   const day=new Date().toISOString().slice(0,10), single=rep.length===1?'-'+rep[0].r.id:'';
-  if(EXP.fmt==='xlsx'){
-    downloadBlob(`computer-rooms${single}-${day}.xlsx`,new Blob([makeXlsx(rep)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  if(EXP.fmt==='xlsx'||EXP.fmt==='xlsx1'){
+    downloadBlob(`computer-rooms${single}-${day}.xlsx`,new Blob([makeXlsx(rep,EXP.fmt==='xlsx1',buildReport(EXP.rooms,'issues',[]))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     $('#exp').close(); toast('קובץ Excel נשמר');
   } else { const h=reportHtml(rep,expDesc()); $('#exp').close(); printReport(h); }
 };
