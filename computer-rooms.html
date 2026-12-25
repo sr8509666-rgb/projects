@@ -192,7 +192,6 @@ table.rp tr{break-inside:avoid}
 }
 @media (max-width:620px){.trow,.thd{grid-template-columns:1fr 1fr}.thd{display:none}}
 @media print{.hdr,.bar-tools,.btn{display:none}}
-.pcs{font-size:13px;font-weight:600}.pcs select{font:inherit;padding:2px 4px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -316,18 +315,30 @@ function roomOfComp(id){ return S.rooms.find(r=>r.comps.some(p=>p.id===id)); }
 function itemsOfRoom(r){ return (r&&Array.isArray(r.items))? r.items : ITEMS; }
 function itemsOf(id){ return itemsOfRoom(roomOfComp(id)); }
 function ownItems(r){ if(!Array.isArray(r.items)) r.items=JSON.parse(JSON.stringify(ITEMS)); return r.items; }
-/* חדר room: מצב המחשב בעמדה (d.pcs): 1=תקין, 0=תקול, 2=אין. כשאין מחשב, "חיבור לרשת" ו"שם" לא רלוונטיים. */
-const PCS={1:'תקין',0:'תקול',2:'אין'};
+/* חדר room: בבדיקת "מחשב" ערך 2 = אין. כשאין מחשב, "חיבור לרשת" ו"שם" לא רלוונטיים. */
+const isPc=i=>!!i&&(i.k==='pcs'||[i.q,i.s].some(t=>['מחשב','יש מחשב'].includes((t||'').trim())));
+const noneText=i=>isPc(i)?'אין':'אין ארון';
 const hasPcs=r=>!!r&&r.id==='ROOM';
-const noPc=id=>hasPcs(roomOfComp(id))&&(S.data[id]||{}).pcs===2;
+const pcKey=r=>(itemsOfRoom(r).find(isPc)||{}).k;
+const noPc=id=>{ const r=roomOfComp(id); return hasPcs(r)&&(S.data[id]||{})[pcKey(r)]===2; };
 const hidden=(id,k)=>(k==='network'||k==='name')&&noPc(id);
 const activeItems=id=>itemsOf(id).filter(i=>!hidden(id,i.k));
-const pcsText=d=>PCS[d.pcs]||'לא נבחר';
+(function setupPcItem(){
+  const r=S.rooms.find(x=>x.id==='ROOM'); if(!r) return;
+  if(!Array.isArray(r.items)) r.items=JSON.parse(JSON.stringify(ROOM_ITEMS));
+  let it=r.items.find(isPc), changed=false;
+  if(!it && !(S.seeded&&S.seeded.pc)){ it={k:'pcs',q:'מחשב',s:'מחשב'}; r.items.unshift(it); changed=true; }
+  if(!it) return;
+  (S.seeded=S.seeded||{}).pc=true;
+  if(it.q!=='מחשב'||it.s!=='מחשב'){ it.q=it.s='מחשב'; changed=true; }
+  /* בחירות שנעשו בתפריט הקודם עוברות לבדיקה עצמה */
+  r.comps.forEach(c=>{ const d=S.data[c.id]; if(it.k!=='pcs'&&d&&d.pcs!==undefined){ d[it.k]=d.pcs; delete d.pcs; changed=true; } });
+  if(changed) save();
+})();
 function status(id){
   const d=S.data[id]||{};
   const vals=activeItems(id).map(i=>d[i.k]===2?1:d[i.k]);
   if(noPc(id)) return vals.includes(0)?'bad':(d.note||'').trim()?'warn':'ok';
-  if(hasPcs(roomOfComp(id))&&d.pcs!==undefined) vals.push(d.pcs);
   if(!vals.length) return (d.note||'').trim()?'warn':'none';
   if(vals.includes(0)) return 'bad';
   if((d.note||'').trim()) return 'warn';
@@ -380,7 +391,7 @@ function toastUndo(msg,undo){
 }
 function markOk(ids,msg){
   const snap=JSON.stringify(S.data), ts=Date.now();
-  ids.forEach(id=>{ const d=rec(id); activeItems(id).forEach(i=>{ if(d[i.k]!==2) setManual(id,i.k,1); }); if(d.pcs===0) d.pcs=1; d.ts=ts; });
+  ids.forEach(id=>{ const d=rec(id); activeItems(id).forEach(i=>{ if(d[i.k]!==2) setManual(id,i.k,1); }); d.ts=ts; });
   save(); bg();
   toastUndo(msg,()=>{ S.data=JSON.parse(snap); save(); bg(); toast('הפעולה בוטלה'); });
 }
@@ -536,11 +547,11 @@ let curZoom=1;
 
 function togHtml(id,i){
   const v=(S.data[id]||{})[i.k]; const g=v===1?'✓':v===0?'✗':v===2?'∅':'–';
-  const txt=v===1?'תקין':v===0?'תקול':v===2?'אין ארון':'לא נבדק';
+  const txt=v===1?'תקין':v===0?'תקול':v===2?noneText(i):'לא נבדק';
   const d=S.data[id]||{}, cf=conflictOf(d,i.k), s=srcOf(d,i.k);
   const mk=cf?'⚠':s==='a'?'🤖':s==='m'?'✋':'';
   const tip=srcText(d,i.k);
-  return `<button class="t${cf?' cf':''}" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt}${tip?' | '+tip:''} (לחץ להחלפה)" aria-label="${i.q}: ${txt}${tip?'. '+tip:''}"><span class="g">${g}</span>${i.s}${v===2?': אין ארון':''}<span class="m">${mk}</span></button>`;
+  return `<button class="t${cf?' cf':''}" data-id="${id}" data-k="${i.k}" data-v="${v===undefined?'':v}" title="${i.q}: ${txt}${tip?' | '+tip:''} (לחץ להחלפה)" aria-label="${i.q}: ${txt}${tip?'. '+tip:''}"><span class="g">${g}</span>${i.s}${v===2?': '+noneText(i):''}<span class="m">${mk}</span></button>`;
 }
 /* שדה נוסף לבדיקה: הערות מרובות שורות / "התחבר ב" עם בחירת מחשב אחר */
 function extraOne(id,i,dl){
@@ -556,18 +567,13 @@ function bindExtras(root){
     touch(id);
   });
 }
-function pcsHtml(id){
-  const v=(S.data[id]||{}).pcs;
-  return `<label class="pcs">מחשב: <select data-pcs="${id}" aria-label="מצב מחשב – ${id}"><option value="">בחרי…</option>${[1,0,2].map(n=>`<option value="${n}"${v===n?' selected':''}>${PCS[n]}</option>`).join('')}</select></label>`;
-}
-function setPcs(id,v){ const d=rec(id); if(v==='') delete d.pcs; else d.pcs=+v; touch(id); }
 function drawList(r,list){
   const items=itemsOfRoom(r), exItems=items.filter(i=>i.ext);
   $('#content').innerHTML = list.length? `${exItems.some(i=>i.ext==='pc')?`<datalist id="dlRoom">${r.comps.map(p=>`<option value="${esc(p.id)}">`).join('')}</datalist>`:''}<div class="list">
     <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span><span></span></div>
     ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
       <span class="nm">${p.id}</span>
-      <span class="tg">${hasPcs(r)?pcsHtml(p.id):''}${items.filter(i=>!hidden(p.id,i.k)).map(i=>togHtml(p.id,i)).join('')}</span>
+      <span class="tg">${items.filter(i=>!hidden(p.id,i.k)).map(i=>togHtml(p.id,i)).join('')}</span>
       <input type="text" class="note" data-note="${p.id}" placeholder="הערה / תקלה נוספת…" value="${esc((S.data[p.id]||{}).note)}" aria-label="הערה ל-${p.id}">
       <span class="stc">${chipHtml(st)}</span>
       <button class="okb" data-ok="${p.id}" title="סמן את כל הבדיקות של ${p.id} כתקינות" aria-label="הכל תקין ב-${p.id}">✓ הכל תקין</button>
@@ -576,7 +582,7 @@ function drawList(r,list){
     </div>`}).join('')}</div>` : `<div class="list"><p class="empty">אין מחשבים להצגה בסינון הנוכחי.</p></div>`;
   document.querySelectorAll('.t').forEach(b=>b.onclick=()=>{
     const d=rec(b.dataset.id),k=b.dataset.k,cur=d[k];
-    setManual(b.dataset.id,k,cur===undefined?1:cur===1?0:cur===0&&isKey(itemsOf(b.dataset.id).find(i=>i.k===k))?2:undefined);
+    setManual(b.dataset.id,k,cur===undefined?1:cur===1?0:cur===0&&(x=>isKey(x)||isPc(x))(itemsOf(b.dataset.id).find(i=>i.k===k))?2:undefined);
     touch(b.dataset.id); refresh();
   });
   document.querySelectorAll('.note').forEach(inp=>inp.onchange=()=>{
@@ -585,7 +591,6 @@ function drawList(r,list){
   });
   document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>openDlg(b.dataset.open));
   document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=()=>markOk([b.dataset.ok],b.dataset.ok+' סומן כתקין'));
-  document.querySelectorAll('#content [data-pcs]').forEach(e=>e.onchange=()=>{ setPcs(e.dataset.pcs,e.value); refresh(); });
   bindExtras($('#content'));
 }
 function drawMap(r,list){
@@ -624,13 +629,13 @@ function drawDlg(){
   const id=curId, d=S.data[id]||{}, items=itemsOf(id), sibs=siblings().filter(x=>x!==id);
   $('#dlgTitle').textContent=id;
   $('#dlgStatus').innerHTML=chipHtml(status(id));
-  $('#dlgBody').innerHTML=`<datalist id="dlDlg">${sibs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`+(hasPcs(roomOfComp(id))?`<div class="it">${pcsHtml(id)}</div>`:'')+items.filter(i=>!hidden(id,i.k)).map(i=>`
+  $('#dlgBody').innerHTML=`<datalist id="dlDlg">${sibs.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`+items.filter(i=>!hidden(id,i.k)).map(i=>`
     <div class="it"><span class="q">${i.q}</span>
       <span class="segs" role="group" aria-label="${i.q}">
         <button data-k="${i.k}" data-v="1" aria-pressed="${d[i.k]===1}">✓ תקין</button>
         <button data-k="${i.k}" data-v="0" aria-pressed="${d[i.k]===0}">✗ תקול</button>
-        ${isKey(i)?`<button data-k="${i.k}" data-v="2" aria-pressed="${d[i.k]===2}">∅ אין ארון</button>`:''}
-        <button data-k="${i.k}" data-v="" aria-pressed="${d[i.k]===undefined}">לא נבדק</button>
+        ${isKey(i)||isPc(i)?`<button data-k="${i.k}" data-v="2" aria-pressed="${d[i.k]===2}">∅ ${noneText(i)}</button>`:''}
+        ${isPc(i)?'':`<button data-k="${i.k}" data-v="" aria-pressed="${d[i.k]===undefined}">לא נבדק</button>`}
       </span><span class="src${conflictOf(d,i.k)?' cf':''}">${srcText(d,i.k)}</span>${extraOne(id,i,'dlDlg')}</div>`).join('')+`
     <div><label for="dnote" style="font-weight:600">הערה / תקלה נוספת</label>
     <textarea id="dnote" placeholder="למשל: מסך מהבהב, חסר כבל חשמל, רמקול לא עובד…">${esc(d.note)}</textarea></div>
@@ -639,11 +644,10 @@ function drawDlg(){
     setManual(id,b.dataset.k,b.dataset.v===''?undefined:+b.dataset.v);
     touch(id); drawDlg(); bg();
   });
-  $('#dlgBody').querySelectorAll('[data-pcs]').forEach(e=>e.onchange=()=>{ setPcs(id,e.value); drawDlg(); bg(); });
   bindExtras($('#dlgBody'));
   $('#dnote').oninput=e=>{ const dd=rec(id),v=e.target.value; if(v.trim()) dd.note=v; else delete dd.note; touch(id); $('#dlgStatus').innerHTML=chipHtml(status(id)); bg(); };
-  $('#allOk').onclick=()=>{ if(rec(id).pcs===0) rec(id).pcs=1; activeItems(id).forEach(i=>{ if(rec(id)[i.k]!==2) setManual(id,i.k,1); }); touch(id); drawDlg(); bg(); };
-  $('#clr').onclick=()=>{ delete rec(id).pcs; items.forEach(i=>setManual(id,i.k,undefined)); touch(id); drawDlg(); bg(); };
+  $('#allOk').onclick=()=>{ activeItems(id).forEach(i=>{ if(rec(id)[i.k]!==2) setManual(id,i.k,1); }); touch(id); drawDlg(); bg(); };
+  $('#clr').onclick=()=>{ items.forEach(i=>setManual(id,i.k,undefined)); touch(id); drawDlg(); bg(); };
 }
 function bg(){ if(V.tab==='rooms'&&V.room) refresh(); else if(V.tab==='issues') renderIssues(); else if(V.tab==='rooms') renderOverview(); }
 function siblings(){ const r=S.rooms.find(r=>r.comps.some(p=>p.id===curId)); return r?r.comps.map(p=>p.id):[curId]; }
@@ -701,8 +705,8 @@ function issueRows(){
 function renderIssues(){
   const rows=issueRows();
   const byRoom=S.rooms.map(r=>({r,items:rows.filter(x=>x.r===r)})).filter(g=>g.items.length);
-  const off=(d,r,k)=>hasPcs(r)&&d.pcs===2&&(k==='network'||k==='name');
-  const faultText=(d,r)=>(hasPcs(r)&&d.pcs===0?['מחשב']:[]).concat(itemsOfRoom(r).filter(i=>d[i.k]===0&&!off(d,r,i.k)).map(i=>i.s)).join(', ');
+  const off=(d,r,k)=>hasPcs(r)&&d[pcKey(r)]===2&&(k==='network'||k==='name');
+  const faultText=(d,r)=>itemsOfRoom(r).filter(i=>d[i.k]===0&&!off(d,r,i.k)).map(i=>i.s).join(', ');
   const xText=(d,r)=>itemsOfRoom(r).filter(i=>i.ext&&d.x&&d.x[i.k]&&!off(d,r,i.k)).map(i=>`<div style="white-space:pre-wrap;color:var(--muted);font-size:14px">${esc(i.s)}${i.ext==='pc'?' · התחבר ב':''}: ${esc(d.x[i.k])}</div>`).join('');
   $('#main').innerHTML=`<div class="row"><div><h2>תקלות והערות</h2><p class="sub">${rows.length} מחשבים עם תקלה או הערה, מכל החדרים.</p></div><span class="spacer"></span>
     <button class="btn primary" id="expIss">⬇ ייצוא Excel / PDF</button>
@@ -720,23 +724,23 @@ function renderIssues(){
 }
 function exportCsv(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const lab=v=>v===1?'תקין':v===0?'תקול':v===2?'אין ארון':'לא נבדק';
+  const lab=(v,i)=>v===1?'תקין':v===0?'תקול':v===2?noneText(i):'לא נבדק';
   const cols=[]; S.rooms.forEach(r=>itemsOfRoom(r).forEach(i=>{ if(!cols.some(c=>c.k===i.k)) cols.push({k:i.k,q:i.q,ext:i.ext}); }));
   const head=['חדר','מחשב'];
   cols.forEach(c=>{ head.push(c.q); if(c.ext) head.push(c.q+(c.ext==='pc'?' – התחבר ב':' – הערות')); });
-  head.push('מצב מחשב','סטטוס','הערה','עודכן');
+  head.push('סטטוס','הערה','עודכן');
   const lines=[head.map(q).join(',')];
   S.rooms.forEach(r=>{ const its=itemsOfRoom(r); r.comps.forEach(p=>{const d=S.data[p.id]||{};
     const row=[r.name,p.id];
-    cols.forEach(c=>{ const it=its.find(i=>i.k===c.k); const off=hidden(p.id,c.k); row.push(it&&!off?lab(d[c.k]):''); if(c.ext) row.push(it&&it.ext&&!off?((d.x||{})[c.k]||''):''); });
-    row.push(hasPcs(r)?pcsText(d):'',STAT[status(p.id)].t,d.note||'',d.ts?fmt(d.ts):'');
+    cols.forEach(c=>{ const it=its.find(i=>i.k===c.k); const off=hidden(p.id,c.k); row.push(it&&!off?lab(d[c.k],it):''); if(c.ext) row.push(it&&it.ext&&!off?((d.x||{})[c.k]||''):''); });
+    row.push(STAT[status(p.id)].t,d.note||'',d.ts?fmt(d.ts):'');
     lines.push(row.map(q).join(','));}); });
   download('computer-rooms-report.csv','\ufeff'+lines.join('\r\n'),'text/csv;charset=utf-8');
 }
 function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
 
 /* ===== ייצוא ל-Excel (.xlsx) ו-PDF ===== */
-const labV=v=>v===1?'תקין':v===0?'תקול':v===2?'אין ארון':'לא נבדק';
+const labV=(v,i)=>v===1?'תקין':v===0?'תקול':v===2?noneText(i):'לא נבדק';
 function faultTypes(){
   const seen=new Map(); S.rooms.forEach(r=>itemsOfRoom(r).forEach(i=>{ if(!seen.has(i.k)) seen.set(i.k,i.s); }));
   return [...seen].map(([k,t])=>({v:'f:'+k,t:t+' תקול'})).concat([{v:'note',t:'יש הערה כללית'},{v:'unchecked',t:'לא נבדק (חלקי או כלל לא)'}]);
@@ -747,7 +751,7 @@ function buildReport(roomIds,mode,types){
     const its=itemsOfRoom(r);
     const rows=[...r.comps].sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true})).map(p=>{
       const d=S.data[p.id]||{}, st=status(p.id);
-      return {p,d,st,faults:(hasPcs(r)&&d.pcs===0?[{s:'מחשב'}]:[]).concat(its.filter(i=>d[i.k]===0&&!hidden(p.id,i.k)))};
+      return {p,d,st,faults:its.filter(i=>d[i.k]===0&&!hidden(p.id,i.k))};
     }).filter(x=>{
       if(mode==='all') return true;
       if(mode==='issues') return x.st==='bad'||x.st==='warn';
@@ -762,11 +766,10 @@ function buildReport(roomIds,mode,types){
 function reportTable(g){
   const {its,rows}=g, head=['מחשב'];
   its.forEach(i=>{ head.push(i.s); if(i.ext) head.push(i.s+(i.ext==='pc'?' – התחבר ב':' – הערות')); });
-  head.push('מצב מחשב','תקלות','סטטוס','הערה כללית','עודכן');
+  head.push('תקלות','סטטוס','הערה כללית','עודכן');
   const body=rows.map(({p,d,st,faults})=>{
     const c=[{t:p.id,c:'id'}];
-    its.forEach(i=>{ if(hidden(p.id,i.k)){ c.push({t:'—',c:''}); if(i.ext) c.push({t:'',c:'txt'}); return; } const v=d[i.k]; c.push({t:labV(v),c:v===1||v===2?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'}); });
-    c.push({t:hasPcs(roomOfComp(p.id))?pcsText(d):'',c:''});
+    its.forEach(i=>{ if(hidden(p.id,i.k)){ c.push({t:'—',c:''}); if(i.ext) c.push({t:'',c:'txt'}); return; } const v=d[i.k]; c.push({t:labV(v,i),c:v===1||v===2?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'}); });
     c.push({t:faults.map(i=>i.s).join(', '),c:faults.length?'bad':''},
            {t:STAT[st].t,c:st==='ok'?'ok':st==='bad'?'bad':st==='warn'?'warn':''},
            {t:d.note||'',c:'txt'},{t:d.ts?fmt(d.ts):'',c:''});
@@ -779,16 +782,15 @@ function reportTableAll(rep){
   const cols=[]; rep.forEach(g=>g.its.forEach(i=>{ if(!cols.some(c=>c.k===i.k)) cols.push({k:i.k,s:i.s,ext:i.ext}); }));
   const head=['חדר','מחשב'];
   cols.forEach(i=>{ head.push(i.s); if(i.ext) head.push(i.s+(i.ext==='pc'?' – התחבר ב':' – הערות')); });
-  head.push('מצב מחשב','תקלות','סטטוס','הערה כללית','עודכן');
+  head.push('תקלות','סטטוס','הערה כללית','עודכן');
   const body=[];
   rep.forEach(g=>g.rows.forEach(({p,d,st,faults})=>{
     const has=k=>g.its.some(i=>i.k===k);
     const c=[{t:g.r.name+(g.r.sub?' · '+g.r.sub:''),c:'id'},{t:p.id,c:'id'}];
     cols.forEach(i=>{
       if(!has(i.k)||hidden(p.id,i.k)){ c.push({t:'—',c:''}); if(i.ext) c.push({t:'',c:'txt'}); return; }
-      const v=d[i.k]; c.push({t:labV(v),c:v===1||v===2?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'});
+      const v=d[i.k]; c.push({t:labV(v,i),c:v===1||v===2?'ok':v===0?'bad':''}); if(i.ext) c.push({t:(d.x||{})[i.k]||'',c:'txt'});
     });
-    c.push({t:hasPcs(g.r)?pcsText(d):'',c:''});
     c.push({t:faults.map(i=>i.s).join(', '),c:faults.length?'bad':''},
            {t:STAT[st].t,c:st==='ok'?'ok':st==='bad'?'bad':st==='warn'?'warn':''},
            {t:d.note||'',c:'txt'},{t:d.ts?fmt(d.ts):'',c:''});
