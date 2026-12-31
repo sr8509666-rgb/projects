@@ -733,7 +733,7 @@ function contactCard(id){
   const form = dialog(`<h3>📇 ${esc(c.name)}</h3>
     <p>${c.category ? `<span class="catb">${esc(c.category)}</span> ` : ''}${esc(c.role || '')}</p>
     ${c.phone ? `<p>📞 <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="${wa}" target="_blank" rel="noopener">וואטסאפ</a></p>` : '<p class="hint">אין טלפון</p>'}
-    ${c.email ? `<p>✉️ <a href="${gmailUrl(c.email)}" target="_blank" rel="noopener">${esc(c.email)}</a></p>` : ''}
+    ${c.email ? `<p>✉️ <a href="mailto:${esc(c.email)}">${esc(c.email)}</a></p>` : ''}
     ${c.notes ? `<p class="hint" style="white-space:pre-wrap">${esc(c.notes)}</p>` : ''}
     <p class="hint">מופיע בפרויקטים: ${esc(usedIn(c.id).join(', ') || '—')}</p>
     <button type="button" class="btn small" id="editC">✎ עריכת הפרטים</button>`, () => {});
@@ -788,7 +788,7 @@ function renderContacts(){
     <td><select data-contact="${c.id}" data-cfield="category">${cats.map(x => `<option ${x===c.category?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
     <td>${inp(c,'role')}</td>
     <td><div class="cwrap">${inp(c,'phone','tel')}${c.phone ? `<a class="telbtn" href="tel:${esc(c.phone)}" title="חיוג">📞</a>` : ''}</div></td>
-    <td><div style="display:flex;gap:4px;align-items:center">${inp(c,'email','email')}<button type="button" class="btn small" data-compose title="טיוטה חדשה ב-Gmail" aria-label="טיוטה חדשה ב-Gmail">✉️</button></div></td>
+    <td>${inp(c,'email','email')}</td>
     <td><textarea rows="1" data-contact="${c.id}" data-cfield="notes">${esc(c.notes)}</textarea></td>
     <td class="calc" style="white-space:normal;font-size:13px">${esc(usedIn(c.id).join(', '))}</td>
     <td class="rowdel"><button class="btn small" data-ccard="${c.id}" title="כרטיס">📇</button> <button class="btn small danger" data-delcontact="${c.id}" title="מחיקה">🗑</button></td>
@@ -812,18 +812,6 @@ function renderContacts(){
     </table></div>`;
 }
 
-
-/* טיוטה חדשה ב-Gmail מהחשבון של הארגון */
-const MAIL_FROM = 'ns@smi.org.il';
-function gmailUrl(to){
-  return 'https://mail.google.com/mail/?authuser=' + encodeURIComponent(MAIL_FROM) + '&view=cm&fs=1&to=' + encodeURIComponent(to);
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-compose]'); if (!b) return;
-  const to = b.parentElement.querySelector('input').value.trim();
-  if (!to){ alert('אין כתובת מייל לאיש הקשר הזה'); return; }
-  window.open(gmailUrl(to), '_blank', 'noopener');
-});
 
 /* ===================== מערכת שבועית ===================== */
 const WDAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
@@ -1114,7 +1102,22 @@ function render(){
   if (key){ const el = document.querySelector(`[data-row="${key[0]}"][data-col="${key[1]}"]`); if (el) el.focus({preventScroll:true}); }
   window.scrollTo(0, scroll);
 }
-function autosize(t){ t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+function autosize(t){ t.style.height = 'auto'; t.style.height = Math.max(t.scrollHeight + 2, Number(t.dataset.h) || 0) + 'px'; }
+/* גרירת פינת התיבה מגדילה את כל השורה, והגובה נשמר */
+let dragBox = null;
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target;
+  dragBox = t.matches('td textarea[data-h]') ? {t, h: t.offsetHeight} : null;
+});
+document.addEventListener('pointerup', () => {
+  if (!dragBox) return;
+  const {t, h} = dragBox; dragBox = null;
+  if (t.offsetHeight === h) return;
+  const row = proj()?.tabs.find(x => x.id === state.tab)?.rows.find(r => r.id === t.dataset.row);
+  if (!row) return;
+  row._h = t.offsetHeight; save();
+  t.closest('tr').querySelectorAll('textarea[data-h]').forEach(x => { x.dataset.h = row._h; autosize(x); });
+});
 const later = () => setTimeout(render, 0);
 
 /* חדרי מחשבים: דף נפרד (computer-rooms.html) המוצג בתוך האתר */
@@ -1257,7 +1260,7 @@ function renderTable(p, tab){
     const v = r[c.id] ?? '';
     const a = `data-row="${r.id}" data-col="${c.id}"`;
     switch (c.type){
-      case 'longtext': return `<textarea rows="1" ${a}>${esc(v)}</textarea>`;
+      case 'longtext': return `<textarea rows="1" data-h="${r._h||''}" ${a}>${esc(v)}</textarea>`;
       case 'number': case 'money': case 'days': return `<input type="number" ${a} value="${esc(v)}" style="min-width:80px">`;
       case 'date': return `<input type="date" ${a} value="${esc(v)}"><div class="hd">${v ? hebDate(parseDate(v)) : ''}</div>`;
       case 'select': {
@@ -1268,14 +1271,25 @@ function renderTable(p, tab){
         const cid = r[c.id + '_cid'];
         return `<div class="cwrap"><input type="text" autocomplete="off" data-ctype="contact" ${a} value="${esc(v)}" placeholder="🔍 הקלידי שם...">${cid ? `<button class="cbtn" data-ccard="${cid}" title="כל הפרטים">📇</button>` : ''}</div>`;
       }
-      default: return `<input type="text" ${a} value="${esc(v)}">`;
+      default: return c.id === 'cat' ? `<input type="text" ${a} value="${esc(v)}">` : `<textarea rows="1" data-h="${r._h||''}" ${a}>${esc(v)}</textarea>`;
     }
   };
 
+  /* הצעות מחיר: תמיד מקובצות לפי תחום (שורות בלי תחום בסוף) */
+  const byCat = tab.kind === 'quotes' && catCol && !filter.q && !state.sortDue;
+  const catOf = r => String(r.cat || '').trim();
+  if (byCat){
+    const order = [...new Set(tab.rows.map(catOf).filter(Boolean))];
+    const pos = r => catOf(r) ? order.indexOf(catOf(r)) : order.length;
+    rows.sort((a,b) => pos(a) - pos(b));
+  }
   let lastCat = null;
   const body = rows.map(r => {
     let pre = '';
-    if (catCol && !filter.q && !state.sortDue && r.cat && r.cat !== lastCat){
+    if (byCat && catOf(r) !== lastCat){
+      lastCat = catOf(r);
+      pre = `<tr class="group"><td colspan="99">${esc(lastCat || 'ללא תחום')}${lastCat ? ` <button class="btn small" data-act="addRow" data-addcat="${esc(lastCat)}">+ שורה בתחום</button>` : ''}</td></tr>`;
+    } else if (!byCat && catCol && !filter.q && !state.sortDue && r.cat && r.cat !== lastCat){
       lastCat = r.cat;
       pre = `<tr class="group"><td colspan="99">${esc(r.cat)}</td></tr>`;
     }
@@ -1584,8 +1598,9 @@ document.addEventListener('click', (e) => {
   if (act === 'addRow'){
     const tab = proj().tabs.find(x => x.id === state.tab);
     const row = {id:uid()}; const sc = statusColOf(tab); if (sc) row[sc] = STATUS[0];
+    const addCat = e.target.closest('[data-addcat]')?.dataset.addcat; if (addCat) row.cat = addCat;
     tab.rows.push(row); filter = {q:'',status:'',hideDone:false}; save(); render();
-    const inputs = document.querySelectorAll(`[data-row="${row.id}"]`); if (inputs[0]) inputs[0].focus();
+    const inputs = document.querySelectorAll(`[data-row="${row.id}"]`), first = inputs[addCat ? 1 : 0]; if (first) first.focus();
   }
 });
 
@@ -1615,6 +1630,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target;
   if (el.dataset.pfield === 'date' || el.dataset.pfield === 'participants' || el.dataset.pfield === 'price' || el.dataset.pfield === 'budget'){ later(); return; }
+  if (el.dataset.row && el.dataset.col === 'cat' && proj()?.tabs.find(x => x.id === state.tab)?.kind === 'quotes') { later(); return; }
   if (el.dataset.row && (el.tagName === 'SELECT' || el.type === 'number' || el.type === 'date')) { later(); return; }
   if (el.dataset.link){
     const p = state.projects.find(x => x.id === el.dataset.link);
