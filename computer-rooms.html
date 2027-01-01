@@ -1114,8 +1114,19 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
   $('#chatBtn').onclick = () => { box.hidden = !box.hidden; box.style.display = box.hidden ? 'none' : 'flex'; if (!log.children.length) say(HELP); $('#chatIn').focus(); };
   $('#chatSend').onclick = send;
   $('#chatIn').onkeydown = e => { if (e.key === 'Enter') send(); };
+  /* סימן על כרטיס חדר שכל התקלות בו שויכו */
+  const baseOverview = renderOverview;
+  renderOverview = function(){
+    baseOverview();
+    document.querySelectorAll('#main [data-room]').forEach(card => {
+      const r = S.rooms.find(x => x.id === card.dataset.room), f = r.comps.flatMap(p => faults(p.id));
+      if (!f.length || !f.every(x => x.who)) return;
+      const names = esc([...new Set(f.map(x => x.who))].join(', '));
+      card.querySelector('b').insertAdjacentHTML('beforeend', ` <span title="כל התקלות שויכו: ${names}" style="display:inline-block;background:#6b3fa0;color:#fff;border-radius:10px;font-size:13px;padding:2px 6px">👤✓ שויך</span>`);
+    });
+  };
   /* הערה גם על המפתח; הערה על מקרן/מפתח נחשבת לתקלה שאפשר לשייך */
-  const keyNotes = () => S.rooms.forEach(r => (r.items || []).filter(isKey).forEach(i => { i.ext = 'note'; }));
+  const keyNotes = () => [ITEMS, ...S.rooms.map(r => r.items || [])].forEach(list => list.filter(i => isKey(i) || i.k === 'network' || i.s === 'רשת').forEach(i => { i.ext = 'note'; }));
   keyNotes();
   const baseStatus = status;
   status = function(id){
