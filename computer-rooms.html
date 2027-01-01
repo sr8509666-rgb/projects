@@ -989,6 +989,7 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     $('#main').firstElementChild.insertAdjacentHTML('afterend', `<div class="row" style="margin:8px 0"><b>דוח לפי אחראי:</b>
       <select id="repWho"><option value="">כל האחראים</option>${names.map(n => `<option>${esc(n)}</option>`).join('')}</select>
       <button class="btn" id="repCsv">⬇ Excel</button><button class="btn" id="repPdf">⬇ PDF</button></div>`);
+    document.querySelectorAll('#main [data-open]').forEach(x => mark(x.dataset.open, x.closest('.li').children[0], 'margin-inline-start:6px'));
     $('#repCsv').onclick = () => report('csv', $('#repWho').value);
     $('#repPdf').onclick = () => report('pdf', $('#repWho').value);
   };
@@ -1000,7 +1001,24 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     const note = $('#dnote'), old = note.oninput;
     note.oninput = e => { old(e); $('#whoBox').innerHTML = faults(curId).map(picker).join(''); };
   };
-  if (V.tab === 'issues') renderIssues();
+  /* סימן על מחשב שכל התקלות בו שויכו */
+  function mark(id, el, style){
+    const f = faults(id);
+    if (!el || !f.length || !f.every(x => x.who)) return;
+    const names = [...new Set(f.map(x => x.who))].join(', ');
+    el.insertAdjacentHTML('beforeend', `<span title="כל התקלות שויכו: ${esc(names)}" aria-label="כל התקלות שויכו" style="display:inline-block;background:#6b3fa0;color:#fff;border:2px solid #fff;border-radius:10px;font-size:12px;line-height:1;padding:2px 4px;${style}">👤✓</span>`);
+  }
+  const baseMap = drawMap, baseList = drawList;
+  drawMap = function(r, list){
+    baseMap(r, list);
+    document.querySelectorAll('#cv .pc').forEach(b => mark(b.dataset.id, b, 'position:absolute;top:-8px;left:-8px'));
+  };
+  drawList = function(r, list){
+    baseList(r, list);
+    document.querySelectorAll('#content [data-row]').forEach(row => mark(row.dataset.row, row.querySelector('.nm'), 'margin-inline-start:6px'));
+  };
+  document.addEventListener('change', e => { if (e.target.dataset.who && V.tab !== 'issues') bg(); });
+  if (V.tab === 'rooms' && V.room) refresh(); else if (V.tab === 'issues') renderIssues();
 })();
 </script>
 </body>
