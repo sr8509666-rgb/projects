@@ -1018,6 +1018,70 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     document.querySelectorAll('#content [data-row]').forEach(row => mark(row.dataset.row, row.querySelector('.nm'), 'margin-inline-start:6px'));
   };
   document.addEventListener('change', e => { if (e.target.dataset.who && V.tab !== 'issues') bg(); });
+  /* צ'אט דוחות (מזהה מילות מפתח, פועל במחשב בלבד) */
+  document.body.insertAdjacentHTML('beforeend', `
+    <button id="chatBtn" class="btn primary" style="position:fixed;bottom:16px;left:16px;z-index:50">💬 צ'אט דוחות</button>
+    <div id="chatBox" hidden style="position:fixed;bottom:64px;left:16px;z-index:50;width:min(420px,92vw);height:min(480px,70vh);background:#fff;color:#222;border:1px solid #99a;border-radius:12px;box-shadow:0 8px 30px #0004;display:flex;flex-direction:column">
+      <div id="chatLog" style="flex:1;overflow:auto;padding:10px;font-size:14px"></div>
+      <div style="display:flex;gap:6px;padding:8px;border-top:1px solid #ddd"><input id="chatIn" placeholder="איזה דוח להוציא?" style="flex:1;padding:8px"><button class="btn" id="chatSend">שליחה</button></div>
+    </div>`);
+  const box = $('#chatBox'), log = $('#chatLog');
+  box.style.display = 'none';
+  function say(html, mine){
+    log.insertAdjacentHTML('beforeend', `<div style="margin:6px 0;padding:8px;border-radius:10px;background:${mine ? '#dbe8fb' : '#f1f2f5'}">${html}</div>`);
+    log.scrollTop = log.scrollHeight; return log.lastElementChild;
+  }
+  const HELP = 'אפשר לבקש למשל:<br>• דוח תקלות של קניגסופר<br>• דוח לפי אחראי ב-PDF<br>• תקלות בלי אחראי<br>• תקלות רשת בחדר מסוים באקסל<br>• מחשבים שלא נבדקו<br>• מחשבים תקינים';
+  function answer(q){
+    const all = allFaults();
+    let whos = [...new Set([...WHO, ...all.map(f => f.who).filter(Boolean)])].filter(w => w !== 'אני' && (q.includes(w) || q.includes(w.split(' ')[0])));
+    if (/שלי|עלי|לטיפולי|(של|אחראי) אני/.test(q)) whos.push('אני');
+    if (/(בלי|ללא|אין) (אחראי|שיוך)|לא (שויך|שויכו|משויך|משויכות)/.test(q)) whos = [''];
+    const words = ' ' + q.replace(/[?!.,"]/g, ' ') + ' ';
+    const has = t => t && words.includes(t);
+    const rooms = S.rooms.filter(r => has(' ' + r.name + ' ') || has('ב' + r.name + ' ') || (r.sub && has(r.sub)) || r.comps.some(p => has(p.id)));
+    const pcs = S.rooms.flatMap(r => r.comps).filter(p => has(' ' + p.id + ' ')).map(p => p.id);
+    const types = [...new Set(S.rooms.flatMap(r => itemsOfRoom(r).map(i => i.s)))].filter(t => q.includes(t));
+    const state = /לא נבדק/.test(q) ? 'none' : /תקינים|תקינות/.test(q) ? 'ok' : '';
+    if (!/דוח|תקל|רשימ|תיקונ|מחשב|אחראי|הער/.test(q) && !whos.length && !rooms.length && !types.length && !state) return say('לא הבנתי את הבקשה.<br>' + HELP);
+    if (/חדר \S/.test(q) && !rooms.length && !pcs.length) return say('לא מצאתי חדר בשם הזה. השמות הם: ' + S.rooms.map(r => esc(r.name)).join(', '));
+    const inScope = (r, id) => (!rooms.length || rooms.includes(r)) && (!pcs.length || pcs.includes(id));
+    let head, rows;
+    if (state){
+      head = ['חדר','מחשב','מצב'];
+      rows = S.rooms.flatMap(r => r.comps.filter(p => inScope(r, p.id) && (state === 'ok' ? status(p.id) === 'ok' : ['none','part'].includes(status(p.id)))).map(p => [r.name, p.id, STAT[status(p.id)].t]));
+    } else {
+      head = ['אחראי','חדר','מחשב','תקלה','בוצע'];
+      rows = all.filter(f => inScope(roomOfComp(f.id), f.id) && (!whos.length || whos.includes(f.who)) && (!types.length || types.some(t => f.t.includes(t))))
+        .map(f => [f.who || NONE, f.room, f.id, f.t, '']);
+      if (/לפי (אחראי|מטפל)/.test(q) || whos.length) rows.sort((a,b) => a[0].localeCompare(b[0], 'he'));
+    }
+    if (!rows.length) return say('לא נמצאו שורות מתאימות לבקשה.');
+    const title = (state === 'ok' ? 'מחשבים תקינים' : state ? 'מחשבים שלא נבדקו' : 'דוח תקלות') + [whos.map(w => w || NONE), rooms.map(r => r.name), types].filter(a => a.length).map(a => ' - ' + a.join(', ')).join('');
+    const table = `<table style="border-collapse:collapse;width:100%">${[head, ...rows].map(r => `<tr>${r.map(v => `<td style="border:1px solid #bbb;padding:4px;white-space:pre-wrap">${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`;
+    const msg = say(`<b>${esc(title)}</b> (${rows.length})<div style="overflow:auto;max-height:200px;margin:6px 0">${table}</div><button class="btn sm">⬇ Excel</button> <button class="btn sm">⬇ PDF</button>`);
+    const [xls, pdf] = msg.querySelectorAll('button'), name = title.replace(/[\\/:*?"<>|]/g, ' ');
+    xls.onclick = () => {
+      const c = v => '"' + String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + [head, ...rows].map(r => r.map(c).join(',')).join('\r\n')], {type:'text/csv;charset=utf-8'}));
+      a.download = name + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    };
+    pdf.onclick = () => {
+      const w = window.open('', '_blank'); if (!w) return say('יש לאפשר חלונות קופצים.');
+      w.document.write(`<html dir="rtl" lang="he"><meta charset="utf-8"><title>${esc(title)}</title><body style="font-family:Arial"><h2>${esc(title)}</h2>${table}`);
+      w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+    };
+    if (/אקסל|excel/i.test(q)) xls.click();
+    if (/pdf|פידיאף/i.test(q)) pdf.click();
+  }
+  function send(){
+    const q = $('#chatIn').value.trim(); if (!q) return;
+    $('#chatIn').value = ''; say(esc(q), true); answer(q);
+  }
+  $('#chatBtn').onclick = () => { box.hidden = !box.hidden; box.style.display = box.hidden ? 'none' : 'flex'; if (!log.children.length) say(HELP); $('#chatIn').focus(); };
+  $('#chatSend').onclick = send;
+  $('#chatIn').onkeydown = e => { if (e.key === 'Enter') send(); };
   if (V.tab === 'rooms' && V.room) refresh(); else if (V.tab === 'issues') renderIssues();
 })();
 </script>
