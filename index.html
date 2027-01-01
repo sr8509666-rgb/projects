@@ -2085,8 +2085,14 @@ applyLabels();
   function calendarMarks(){
     const days = document.querySelectorAll('#main .cal .day'); if (!days.length) return;
     const first = new Date(cal.y, cal.m, 1), start = dayOf(first, -first.getDay());
+    $q('#calProj').before(mk('<button class="btn primary" data-evadd="">+ הוספת אירוע</button>'));
     days.forEach((el, i) => {
       const k = isoDate(dayOf(start, i));
+      el.querySelector('.dnum').appendChild(mk(`<button class="btn small" data-evadd="${k}" title="הוספת אירוע ביום זה">+</button>`));
+      (state.events || []).filter(v => v.date === k && (!cal.proj || v.proj === cal.proj)).sort((a,b) => a.time.localeCompare(b.time)).forEach(v => {
+        const n = state.projects.findIndex(p => p.id === v.proj), p = state.projects[n];
+        el.appendChild(mk(`<div class="ct" data-ev="${v.id}" style="cursor:pointer;border-inline-start-color:${p ? PCOLORS[n % PCOLORS.length] : '#777'}" title="${p ? esc(p.name) : 'ללא פרויקט'}">🗓 ${v.time ? `<b>${v.time}</b> ` : ''}${esc(v.title)}${p ? ` <small>(${esc(p.name)})</small>` : ''}</div>`));
+      });
       state.projects.forEach((p, n) => {
         if (cal.proj && p.id !== cal.proj) return;
         (p.milestones || []).filter(m => m.date === k).forEach(m => {
@@ -2095,6 +2101,31 @@ applyLabels();
       });
     });
   }
+
+  /* אירועים שנוספים מלוח השנה */
+  function eventDialog(ev, date){
+    const isNew = !ev;
+    ev = ev || {title:'', date:date || isoDate(today()), time:'', proj:cal.proj || ''};
+    dialog(`<h3>${isNew ? 'אירוע חדש' : 'עריכת אירוע'}</h3>
+      <div class="field"><label>שם האירוע</label><input name="etitle" required value="${esc(ev.title)}"></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <div class="field"><label>תאריך</label><input type="date" name="edate" required value="${esc(ev.date)}"></div>
+        <div class="field"><label>שעה (לא חובה)</label><input type="time" name="etime" value="${esc(ev.time)}"></div></div>
+      <div class="field"><label>מקושר לפרויקט</label><select name="eproj"><option value="">ללא פרויקט</option>${state.projects.map(p => `<option value="${p.id}" ${p.id === ev.proj ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></div>
+      ${isNew ? '' : '<label><input type="checkbox" name="edel"> מחיקת האירוע</label>'}`,
+    (f) => {
+      if (!isNew && f.edel.checked){ state.events = state.events.filter(x => x !== ev); return; }
+      const title = f.etitle.value.trim(); if (!title) return false;
+      const data = {title, date:f.edate.value, time:f.etime.value, proj:f.eproj.value};
+      if (isNew) (state.events = state.events || []).push({id:uid(), ...data}); else Object.assign(ev, data);
+      if (cal.proj && cal.proj !== data.proj) cal.proj = '';
+    });
+  }
+  document.addEventListener('click', e => {
+    const add = e.target.closest('[data-evadd]'), ed = e.target.closest('[data-ev]');
+    if (ed) eventDialog(state.events.find(x => x.id === ed.dataset.ev));
+    else if (add) eventDialog(null, add.dataset.evadd);
+  });
 
   /* ייצוא הצעות מחיר */
   const quotes = () => proj()?.tabs.find(t => t.id === state.tab && t.kind === 'quotes');
