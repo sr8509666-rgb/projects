@@ -570,7 +570,7 @@ function bindExtras(root){
 function drawList(r,list){
   const items=itemsOfRoom(r), exItems=items.filter(i=>i.ext);
   $('#content').innerHTML = list.length? `${exItems.some(i=>i.ext==='pc')?`<datalist id="dlRoom">${r.comps.map(p=>`<option value="${esc(p.id)}">`).join('')}</datalist>`:''}<div class="list">
-    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק) · 🤖 אוטומטי · ✋ ידני · ⚠ סתירה</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span><span></span></div>
+    <div class="li head"><span>מחשב</span><span>בדיקות (לחיצה מחליפה: תקין ← תקול ← לא נבדק)</span><span>הערה / תקלה נוספת</span><span>סטטוס</span><span></span><span></span></div>
     ${list.map(p=>{const st=status(p.id);return `<div class="li" data-row="${p.id}">
       <span class="nm">${p.id}</span>
       <span class="tg">${items.filter(i=>!hidden(p.id,i.k)).map(i=>togHtml(p.id,i)).join('')}</span>
@@ -942,6 +942,11 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     const off = k => hasPcs(r) && d[pcKey(r)] === 2 && (k === 'network' || k === 'name');
     const list = activeItems(id).filter(i => d[i.k] === 0 && !off(i.k)).map(i => ({k:i.k, t:i.s + ' לא תקין'}));
     if ((d.note || '').trim()) list.push({k:'_note', t:d.note.trim()});
+    return activeItems(id).filter(i => i.ext === 'note').forEach(i => {
+      const x = String((d.x || {})[i.k] || '').trim(); if (!x) return;
+      const f = list.find(y => y.k === i.k);
+      if (f) f.t += ': ' + x; else list.push({k:i.k, t:i.s + ': ' + x});
+    });
     return list.map(f => ({...f, id, room:r.name + (r.sub ? ' · ' + r.sub : ''), who:(d.who || {})[f.k] || ''}));
   }
   function picker(f){
@@ -1031,21 +1036,46 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     log.insertAdjacentHTML('beforeend', `<div style="margin:6px 0;padding:8px;border-radius:10px;background:${mine ? '#dbe8fb' : '#f1f2f5'}">${html}</div>`);
     log.scrollTop = log.scrollHeight; return log.lastElementChild;
   }
-  const HELP = 'אפשר לבקש למשל:<br>• דוח תקלות של קניגסופר<br>• דוח לפי אחראי ב-PDF<br>• תקלות בלי אחראי<br>• תקלות רשת בחדר מסוים באקסל<br>• מחשבים שלא נבדקו<br>• מחשבים תקינים';
+  const HELP = 'אפשר לבקש למשל:<br>• דוח תקלות של קניגסופר<br>• דוח בלי חדר (שם החדר) באקסל<br>• דוח לפי אחראי ב-PDF<br>• תקלות בלי אחראי<br>• תקלות רשת בחדר מסוים באקסל<br>• מחשבים שלא נבדקו<br>• מחשבים תקינים';
+  const XLS = /אקסל|אכסל|excel|xls|csv/i, PDF = /pdf|פי ?די ?אף/i;
+  let lastMsg = null;
+  const fmtOnly = q => XLS.test(q) || PDF.test(q);
   function answer(q){
+    /* רק "PDF" או "אקסל" – מוריד את הדוח האחרון */
+    const rest = q.replace(XLS, '').replace(PDF, '').replace(/תביא|תוציא|לי|את|זה|ב-?|גם|[\s.,!?]/g, '');
+    if (lastMsg && fmtOnly(q) && !rest){
+      const b = lastMsg.querySelectorAll('button');
+      if (XLS.test(q)) b[0].click();
+      if (PDF.test(q)) b[1].click();
+      return;
+    }
     const all = allFaults();
     let whos = [...new Set([...WHO, ...all.map(f => f.who).filter(Boolean)])].filter(w => w !== 'אני' && (q.includes(w) || q.includes(w.split(' ')[0])));
     if (/שלי|עלי|לטיפולי|(של|אחראי) אני/.test(q)) whos.push('אני');
     if (/(בלי|ללא|אין) (אחראי|שיוך)|לא (שויך|שויכו|משויך|משויכות)/.test(q)) whos = [''];
     const words = ' ' + q.replace(/[?!.,"]/g, ' ') + ' ';
     const has = t => t && words.includes(t);
-    const rooms = S.rooms.filter(r => has(' ' + r.name + ' ') || has('ב' + r.name + ' ') || (r.sub && has(r.sub)) || r.comps.some(p => has(p.id)));
+    /* חדרים לכלול ("רק", או סתם שם) וחדרים להוריד ("בלי", "חוץ מ", "למעט") */
+    const norm = t => ' ' + String(t).replace(/[-–?!.,;:"'()\/]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    const inc = new Set(), exc = new Set();
+    let minus = false;
+    norm(q).replace(/(בלי|ללא|אין) (אחראי|שיוך)/g, ' ').split(/(בלי|ללא|חוץ|למעט|מלבד| רק )/).forEach(part => {
+      if (/^(בלי|ללא|חוץ|למעט|מלבד)$/.test(part)){ minus = true; return; }
+      if (part === ' רק '){ minus = false; return; }
+      const text = ' ' + part + ' ';
+      S.rooms.forEach(r => {
+        const names = [r.name, r.sub].filter(Boolean).map(n => norm(n).trim());
+        if (/חדר/.test(q)) names.push(...names.filter(n => /^חדר /.test(n)).map(n => n.slice(4)));
+        if (names.some(n => n && new RegExp(' [ובהמלש]{0,3}' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?= )').test(text))) (minus ? exc : inc).add(r);
+      });
+    });
+    const rooms = [...inc];
     const pcs = S.rooms.flatMap(r => r.comps).filter(p => has(' ' + p.id + ' ')).map(p => p.id);
     const types = [...new Set(S.rooms.flatMap(r => itemsOfRoom(r).map(i => i.s)))].filter(t => q.includes(t));
     const state = /לא נבדק/.test(q) ? 'none' : /תקינים|תקינות/.test(q) ? 'ok' : '';
-    if (!/דוח|תקל|רשימ|תיקונ|מחשב|אחראי|הער/.test(q) && !whos.length && !rooms.length && !types.length && !state) return say('לא הבנתי את הבקשה.<br>' + HELP);
-    if (/חדר \S/.test(q) && !rooms.length && !pcs.length) return say('לא מצאתי חדר בשם הזה. השמות הם: ' + S.rooms.map(r => esc(r.name)).join(', '));
-    const inScope = (r, id) => (!rooms.length || rooms.includes(r)) && (!pcs.length || pcs.includes(id));
+    if (!/דוח|תקל|רשימ|תיקונ|מחשב|אחראי|הער/.test(q) && !whos.length && !rooms.length && !types.length && !state && !exc.size && !fmtOnly(q)) return say('לא הבנתי את הבקשה.<br>' + HELP);
+    if (/חדר \S/.test(q) && !rooms.length && !exc.size && !pcs.length) return say('לא מצאתי חדר בשם הזה. השמות הם: ' + S.rooms.map(r => esc(r.name)).join(', '));
+    const inScope = (r, id) => !exc.has(r) && (!rooms.length || rooms.includes(r)) && (!pcs.length || pcs.includes(id));
     let head, rows;
     if (state){
       head = ['חדר','מחשב','מצב'];
@@ -1057,9 +1087,10 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
       if (/לפי (אחראי|מטפל)/.test(q) || whos.length) rows.sort((a,b) => a[0].localeCompare(b[0], 'he'));
     }
     if (!rows.length) return say('לא נמצאו שורות מתאימות לבקשה.');
-    const title = (state === 'ok' ? 'מחשבים תקינים' : state ? 'מחשבים שלא נבדקו' : 'דוח תקלות') + [whos.map(w => w || NONE), rooms.map(r => r.name), types].filter(a => a.length).map(a => ' - ' + a.join(', ')).join('');
+    const title = (state === 'ok' ? 'מחשבים תקינים' : state ? 'מחשבים שלא נבדקו' : 'דוח תקלות') + [whos.map(w => w || NONE), rooms.map(r => r.name), types].filter(a => a.length).map(a => ' - ' + a.join(', ')).join('') + (exc.size ? ' - בלי ' + [...exc].map(r => r.name).join(', ') : '');
     const table = `<table style="border-collapse:collapse;width:100%">${[head, ...rows].map(r => `<tr>${r.map(v => `<td style="border:1px solid #bbb;padding:4px;white-space:pre-wrap">${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`;
     const msg = say(`<b>${esc(title)}</b> (${rows.length})<div style="overflow:auto;max-height:200px;margin:6px 0">${table}</div><button class="btn sm">⬇ Excel</button> <button class="btn sm">⬇ PDF</button>`);
+    lastMsg = msg;
     const [xls, pdf] = msg.querySelectorAll('button'), name = title.replace(/[\\/:*?"<>|]/g, ' ');
     xls.onclick = () => {
       const c = v => '"' + String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"';
@@ -1072,8 +1103,8 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
       w.document.write(`<html dir="rtl" lang="he"><meta charset="utf-8"><title>${esc(title)}</title><body style="font-family:Arial"><h2>${esc(title)}</h2>${table}`);
       w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
     };
-    if (/אקסל|excel/i.test(q)) xls.click();
-    if (/pdf|פידיאף/i.test(q)) pdf.click();
+    if (XLS.test(q)) xls.click();
+    if (PDF.test(q)) pdf.click();
   }
   function send(){
     const q = $('#chatIn').value.trim(); if (!q) return;
@@ -1082,7 +1113,25 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
   $('#chatBtn').onclick = () => { box.hidden = !box.hidden; box.style.display = box.hidden ? 'none' : 'flex'; if (!log.children.length) say(HELP); $('#chatIn').focus(); };
   $('#chatSend').onclick = send;
   $('#chatIn').onkeydown = e => { if (e.key === 'Enter') send(); };
-  if (V.tab === 'rooms' && V.room) refresh(); else if (V.tab === 'issues') renderIssues();
+  /* הערה גם על המפתח; הערה על מקרן/מפתח נחשבת לתקלה שאפשר לשייך */
+  const keyNotes = () => S.rooms.forEach(r => (r.items || []).filter(isKey).forEach(i => { i.ext = 'note'; }));
+  keyNotes();
+  const baseStatus = status;
+  status = function(id){
+    const st = baseStatus(id), x = (S.data[id] || {}).x || {};
+    return st !== 'bad' && activeItems(id).some(i => i.ext === 'note' && String(x[i.k] || '').trim()) ? 'warn' : st;
+  };
+  const dlgWithWho = drawDlg, refreshBase = refresh;
+  drawDlg = function(){ keyNotes(); dlgWithWho(); };
+  refresh = function(){ keyNotes(); refreshBase(); };
+  document.addEventListener('input', e => {
+    if (!e.target.dataset.xk || !e.target.closest('#dlgBody')) return;
+    $('#whoBox').innerHTML = faults(curId).map(picker).join('');
+    $('#dlgStatus').innerHTML = chipHtml(status(curId)); bg();
+  });
+  /* ביטול בדיקת הרשת האוטומטית והייצוא הרגיל */
+  document.head.insertAdjacentHTML('beforeend', '<style>#scanAll,#scanRoom,#expAllBtn,#expRoom,#expIss,#csv{display:none!important}</style>');
+  if (V.tab === 'rooms' && V.room) refresh(); else if (V.tab === 'issues') renderIssues(); else render();
 })();
 </script>
 </body>
