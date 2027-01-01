@@ -1990,5 +1990,163 @@ applyTheme();
 render();
 applyLabels();
 </script>
+<script>
+/* תוספות: תאריכי משנה, מערכת לבורנטיות, ייצוא הצעות מחיר */
+(function(){
+  const $q = s => document.querySelector(s);
+  const mk = html => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+  const LAB_DAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
+  let labWeek = null; /* null = מערכת קבועה */
+  const lab = () => state.lab || (state.lab = {hours:['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00'], base:{}, over:{}});
+  const dayOf = (start, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; };
+  const sunday = () => { const t = today(); return dayOf(t, -t.getDay()); };
+
+  $q('#roomsBtn').after(mk('<button class="proj" id="labBtn">👩‍💻 מערכת לבורנטיות</button>'));
+
+  function renderLab(){
+    const L = lab();
+    const cell = (h, i) => {
+      const bk = i + '|' + h, base = L.base[bk] || '';
+      const ok = labWeek ? isoDate(dayOf(labWeek, i)) + '|' + h : null;
+      const changed = ok && ok in L.over;
+      return `<td style="padding:2px;border:1px solid #ccd;${changed ? 'background:#fff1b8;color:#222' : ''}"><input data-lab="${ok || bk}" data-base="${esc(base)}" value="${esc(changed ? L.over[ok] : base)}" title="${changed ? 'במקום: ' + esc(base || 'ריק') : ''}" style="width:100%;min-width:80px;border:0;background:transparent;color:inherit;font:inherit;text-align:center;padding:6px"></td>`;
+    };
+    $q('#main').innerHTML = `
+      <div class="topbar"><h2>מערכת לבורנטיות</h2><span class="saved" id="savedMsg">✓ נשמר</span></div>
+      <div class="toolbar">
+        <button class="btn ${labWeek ? '' : 'primary'}" data-labw="base">מערכת קבועה</button>
+        <button class="btn ${labWeek ? 'primary' : ''}" data-labw="now">שינויים וממלאות מקום לשבוע</button>
+        ${labWeek ? '<button class="btn" data-labw="-7">→ שבוע קודם</button><button class="btn" data-labw="7">שבוע הבא ←</button>' : ''}
+        <span style="flex:1"></span>
+        <button class="btn" data-labw="add">+ שעה</button>
+        <button class="btn" onclick="window.print()">הדפסה</button>
+      </div>
+      <p class="hint">${labWeek ? 'כתבי בתא את שם ממלאת המקום. השינוי חל רק על אותו תאריך ומסומן בצהוב. מחיקת התוכן = אין לבורנטית.' : 'כתבי בכל תא מי נמצאת בשעה הזו. לחיצה על שעה מאפשרת לשנות או למחוק אותה.'}</p>
+      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
+        <tr><th>שעה</th>${LAB_DAYS.map((d, i) => `<th>${d}${labWeek ? `<br><small>${fmtDate(dayOf(labWeek, i))}</small>` : ''}</th>`).join('')}</tr>
+        ${L.hours.map((h, n) => `<tr><th><button class="btn small" data-labh="${n}">${esc(h)}</button></th>${LAB_DAYS.map((_, i) => cell(h, i)).join('')}</tr>`).join('')}
+      </table></div>`;
+  }
+
+  document.addEventListener('click', e => {
+    if (e.target.closest('#labBtn')){ state.current = 'lab'; save(); render(); return; }
+    const w = e.target.closest('[data-labw]')?.dataset.labw, h = e.target.closest('[data-labh]')?.dataset.labh;
+    if (w === 'add'){ const v = (prompt('שעה או טווח שעות (למשל 17:00):') || '').trim().replace(/\|/g,''); if (v && !lab().hours.includes(v)){ lab().hours.push(v); save(); render(); } }
+    else if (w){ labWeek = w === 'base' ? null : w === 'now' ? sunday() : dayOf(labWeek, Number(w)); render(); }
+    if (h !== undefined){
+      const L = lab(), old = L.hours[h], v = prompt('שינוי השעה (להשאיר ריק כדי למחוק את השורה):', old);
+      if (v === null) return;
+      const nv = v.trim().replace(/\|/g,'');
+      if (!nv && !confirm('למחוק את שורת ' + old + '?')) return;
+      if (nv && nv !== old && L.hours.includes(nv)) return;
+      [L.base, L.over].forEach(m => Object.keys(m).forEach(k => { const [a, b] = k.split('|'); if (b !== old || nv === old) return; if (nv) m[a + '|' + nv] = m[k]; delete m[k]; }));
+      if (nv) L.hours[h] = nv; else L.hours.splice(h, 1);
+      save(); render();
+    }
+  });
+
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (el.dataset.lab){
+      const k = el.dataset.lab, v = el.value;
+      if (labWeek){
+        const diff = v.trim() !== el.dataset.base.trim();
+        if (diff) lab().over[k] = v; else delete lab().over[k];
+        el.parentElement.style.background = diff ? '#fff1b8' : ''; el.parentElement.style.color = diff ? '#222' : '';
+      } else if (v) lab().base[k] = v; else delete lab().base[k];
+      save();
+    }
+    if (el.dataset.ms){
+      const m = (proj().milestones || []).find(x => x.id === el.dataset.ms);
+      if (m){ m[el.dataset.f] = el.value; save(); }
+    }
+  });
+
+  /* תאריכי משנה */
+  document.addEventListener('click', e => {
+    const add = e.target.closest('[data-msadd]'), del = e.target.closest('[data-msdel]');
+    if (!add && !del) return;
+    const p = proj(); p.milestones = p.milestones || [];
+    if (add) p.milestones.push({id:uid(), name:add.dataset.msadd, date:''});
+    else if (confirm('למחוק את תאריך המשנה?')) p.milestones = p.milestones.filter(m => m.id !== del.dataset.msdel);
+    save(); render();
+  });
+  function milestones(){
+    const dateInput = $q('#main input[data-pfield="date"]'); if (!dateInput) return;
+    $q('#main').appendChild(mk(`<div style="margin-top:16px"><h3>תאריכי משנה (מופיעים בלוח השנה)</h3>
+      ${(proj().milestones || []).map(m => `<div class="toolbar"><input data-ms="${m.id}" data-f="name" value="${esc(m.name)}" placeholder="שם"><input type="date" data-ms="${m.id}" data-f="date" value="${esc(m.date)}"><button class="btn small" data-msdel="${m.id}">מחיקה</button></div>`).join('')}
+      <div class="toolbar">${['הטרמה','פתיחת רישום','סגירת רישום'].map(n => `<button class="btn" data-msadd="${n}">+ ${n}</button>`).join('')}<button class="btn" data-msadd="">+ אחר</button></div></div>`));
+  }
+  function calendarMarks(){
+    const days = document.querySelectorAll('#main .cal .day'); if (!days.length) return;
+    const first = new Date(cal.y, cal.m, 1), start = dayOf(first, -first.getDay());
+    days.forEach((el, i) => {
+      const k = isoDate(dayOf(start, i));
+      state.projects.forEach((p, n) => {
+        if (cal.proj && p.id !== cal.proj) return;
+        (p.milestones || []).filter(m => m.date === k).forEach(m => {
+          el.appendChild(mk(`<div class="ct" style="border-inline-start-color:${PCOLORS[n % PCOLORS.length]};font-weight:700" data-goto="${p.id}" title="${esc(p.name)}">📌 ${esc(m.name || 'תאריך משנה')} – ${esc(p.name)}</div>`));
+        });
+      });
+    });
+  }
+
+  /* ייצוא הצעות מחיר */
+  const quotes = () => proj()?.tabs.find(t => t.id === state.tab && t.kind === 'quotes');
+  const catName = r => String(r.cat || '').trim() || 'ללא תחום';
+  function exportBar(){
+    const tab = quotes(), bar = $q('#main .toolbar'); if (!tab || !bar) return;
+    const cats = [...new Set(tab.rows.map(catName))];
+    bar.after(mk(`<div class="toolbar"><span>ייצוא:</span><select id="expCat"><option value="">כל התחומים</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select><button class="btn" data-exp="xlsx">Excel</button><button class="btn" data-exp="pdf">PDF</button></div>`));
+  }
+  function groups(only){
+    const tab = quotes(), cols = tab.columns;
+    const cats = [...new Set(tab.rows.map(catName))].filter(c => !only || c === only);
+    return cats.map(c => ({name:c, data:[cols.map(x => x.name), ...tab.rows.filter(r => catName(r) === c).map(r => cols.map(x => String(r[x.id] ?? '')))]}));
+  }
+  function toExcel(list, title){
+    const go = () => {
+      const wb = XLSX.utils.book_new(), used = [];
+      const add = (name, data) => {
+        const safe = name.replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 28);
+        let s = safe, i = 2; while (used.includes(s.toLowerCase())) s = safe + ' ' + i++;
+        used.push(s.toLowerCase());
+        const ws = XLSX.utils.aoa_to_sheet(data); ws['!cols'] = data[0].map(() => ({wch:20}));
+        XLSX.utils.book_append_sheet(wb, ws, s);
+      };
+      if (list.length > 1) add('הכל', [list[0].data[0], ...list.flatMap(g => g.data.slice(1))]);
+      list.forEach(g => add(g.name, g.data));
+      wb.Workbook = {Views:[{RTL:true}]};
+      XLSX.writeFile(wb, title + '.xlsx');
+    };
+    if (window.XLSX) return go();
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    s.onload = go; s.onerror = () => alert('ייצוא לאקסל דורש חיבור לאינטרנט');
+    document.head.appendChild(s);
+  }
+  function toPdf(list, title){
+    const w = window.open('', '_blank'); if (!w) return alert('יש לאפשר חלונות קופצים');
+    w.document.write(`<html dir="rtl" lang="he"><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:landscape;margin:12mm}body{font-family:Arial}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:right;white-space:pre-wrap}th{background:#eee}</style><h2>${esc(title)}</h2>${list.map(g => `<h3>${esc(g.name)}</h3><table>${g.data.map((r, i) => `<tr>${r.map(v => i ? `<td>${esc(v)}</td>` : `<th>${esc(v)}</th>`).join('')}</tr>`).join('')}</table>`).join('')}`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  }
+  document.addEventListener('click', e => {
+    const kind = e.target.closest('[data-exp]')?.dataset.exp; if (!kind) return;
+    const only = $q('#expCat').value, list = groups(only);
+    if (!list.length) return alert('אין שורות לייצוא');
+    const title = ('הצעות מחיר - ' + proj().name + (only ? ' - ' + only : '')).replace(/[\\\/:*?"<>|]/g, ' ');
+    (kind === 'pdf' ? toPdf : toExcel)(list, title);
+  });
+
+  const baseRender = render;
+  render = function(){
+    $q('#labBtn').classList.toggle('active', state.current === 'lab');
+    if (state.current === 'lab'){ renderSidebar(); applyTheme(); renderLab(); return; }
+    baseRender(); milestones(); calendarMarks(); exportBar();
+  };
+  document.addEventListener('change', e => { if (e.target.id === 'calProj') setTimeout(render, 0); });
+  render();
+})();
+</script>
 </body>
 </html>
