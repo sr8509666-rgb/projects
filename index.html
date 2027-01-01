@@ -2091,12 +2091,12 @@ applyLabels();
       el.querySelector('.dnum').appendChild(mk(`<button class="btn small" data-evadd="${k}" title="הוספת אירוע ביום זה">+</button>`));
       (state.events || []).filter(v => v.date === k && (!cal.proj || v.proj === cal.proj)).sort((a,b) => a.time.localeCompare(b.time)).forEach(v => {
         const n = state.projects.findIndex(p => p.id === v.proj), p = state.projects[n];
-        el.appendChild(mk(`<div class="ct" data-ev="${v.id}" style="cursor:pointer;border-inline-start-color:${p ? PCOLORS[n % PCOLORS.length] : '#777'}" title="${p ? esc(p.name) : 'ללא פרויקט'}">🗓 ${v.time ? `<b>${v.time}</b> ` : ''}${esc(v.title)}${p ? ` <small>(${esc(p.name)})</small>` : ''}</div>`));
+        el.appendChild(mk(`<div class="ct" data-ev="${v.id}" style="cursor:pointer;font-weight:700;border-inline-start-color:${p ? PCOLORS[n % PCOLORS.length] : '#777'}"><span data-caldel="ev||${v.id}" title="מחיקה" style="float:left;cursor:pointer;padding:0 5px;color:#b00">✕</span>📌 ${v.time ? v.time + ' ' : ''}${esc(v.title)}${p ? ' – ' + esc(p.name) : ''}</div>`));
       });
       state.projects.forEach((p, n) => {
         if (cal.proj && p.id !== cal.proj) return;
         (p.milestones || []).filter(m => m.date === k).forEach(m => {
-          el.appendChild(mk(`<div class="ct" style="border-inline-start-color:${PCOLORS[n % PCOLORS.length]};font-weight:700" data-goto="${p.id}" title="${esc(p.name)}">📌 ${esc(m.name || 'תאריך משנה')} – ${esc(p.name)}</div>`));
+          el.appendChild(mk(`<div class="ct" style="border-inline-start-color:${PCOLORS[n % PCOLORS.length]};font-weight:700" data-goto="${p.id}" title="${esc(p.name)}"><span data-caldel="ms|${p.id}|${m.id}" title="מחיקה" style="float:left;cursor:pointer;padding:0 5px;color:#b00">✕</span>📌 ${esc(m.name || 'תאריך משנה')} – ${esc(p.name)}</div>`));
         });
       });
     });
@@ -2121,6 +2121,16 @@ applyLabels();
       if (cal.proj && cal.proj !== data.proj) cal.proj = '';
     });
   }
+  /* ✕ בלוח השנה: נתפס לפני שאר הלחיצות, כדי שלא יפתח את הפרויקט */
+  document.addEventListener('click', e => {
+    const x = e.target.closest('[data-caldel]'); if (!x) return;
+    e.stopPropagation(); e.preventDefault();
+    if (!confirm('למחוק מלוח השנה?')) return;
+    const [type, pid, id] = x.dataset.caldel.split('|');
+    if (type === 'ev') state.events = state.events.filter(v => v.id !== id);
+    else { const p = state.projects.find(p => p.id === pid); p.milestones = p.milestones.filter(m => m.id !== id); }
+    save(); render();
+  }, true);
   document.addEventListener('click', e => {
     const add = e.target.closest('[data-evadd]'), ed = e.target.closest('[data-ev]');
     if (ed) eventDialog(state.events.find(x => x.id === ed.dataset.ev));
