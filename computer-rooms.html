@@ -942,7 +942,7 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     const off = k => hasPcs(r) && d[pcKey(r)] === 2 && (k === 'network' || k === 'name');
     const list = activeItems(id).filter(i => d[i.k] === 0 && !off(i.k)).map(i => ({k:i.k, t:i.s + ' לא תקין'}));
     if ((d.note || '').trim()) list.push({k:'_note', t:d.note.trim()});
-    return activeItems(id).filter(i => i.ext === 'note').forEach(i => {
+    activeItems(id).filter(i => i.ext === 'note').forEach(i => {
       const x = String((d.x || {})[i.k] || '').trim(); if (!x) return;
       const f = list.find(y => y.k === i.k);
       if (f) f.t += ': ' + x; else list.push({k:i.k, t:i.s + ': ' + x});
@@ -1056,7 +1056,7 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
     const words = ' ' + q.replace(/[?!.,"]/g, ' ') + ' ';
     const has = t => t && words.includes(t);
     /* חדרים לכלול ("רק", או סתם שם) וחדרים להוריד ("בלי", "חוץ מ", "למעט") */
-    const norm = t => ' ' + String(t).replace(/[-–?!.,;:"'()\/]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+    const norm = t => ' ' + String(t).replace(/[-–?!.,;:"'()\/]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase() + ' ';
     const inc = new Set(), exc = new Set();
     let minus = false;
     norm(q).replace(/(בלי|ללא|אין) (אחראי|שיוך)/g, ' ').split(/(בלי|ללא|חוץ|למעט|מלבד| רק )/).forEach(part => {
@@ -1065,13 +1065,14 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
       const text = ' ' + part + ' ';
       S.rooms.forEach(r => {
         const names = [r.name, r.sub].filter(Boolean).map(n => norm(n).trim());
+        names.push(...names.filter(n => /^חדר מחשבים /.test(n)).flatMap(n => [n.slice(11), 'חדר ' + n.slice(11)]));
         if (/חדר/.test(q)) names.push(...names.filter(n => /^חדר /.test(n)).map(n => n.slice(4)));
         if (names.some(n => n && new RegExp(' [ובהמלש]{0,3}' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?= )').test(text))) (minus ? exc : inc).add(r);
       });
     });
     const rooms = [...inc];
     const pcs = S.rooms.flatMap(r => r.comps).filter(p => has(' ' + p.id + ' ')).map(p => p.id);
-    const types = [...new Set(S.rooms.flatMap(r => itemsOfRoom(r).map(i => i.s)))].filter(t => q.includes(t));
+    const types = [...new Set(S.rooms.flatMap(r => itemsOfRoom(r).map(i => i.s)))].filter(t => [' ', ' ב', ' ה', ' ו', ' ל'].some(pre => words.includes(pre + t + ' ')));
     const state = /לא נבדק/.test(q) ? 'none' : /תקינים|תקינות/.test(q) ? 'ok' : '';
     if (!/דוח|תקל|רשימ|תיקונ|מחשב|אחראי|הער/.test(q) && !whos.length && !rooms.length && !types.length && !state && !exc.size && !fmtOnly(q)) return say('לא הבנתי את הבקשה.<br>' + HELP);
     if (/חדר \S/.test(q) && !rooms.length && !exc.size && !pcs.length) return say('לא מצאתי חדר בשם הזה. השמות הם: ' + S.rooms.map(r => esc(r.name)).join(', '));
@@ -1108,7 +1109,7 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
   }
   function send(){
     const q = $('#chatIn').value.trim(); if (!q) return;
-    $('#chatIn').value = ''; say(esc(q), true); answer(q);
+    $('#chatIn').value = ''; say(esc(q), true); try { answer(q); } catch (err){ say('משהו השתבש בהפקת הדוח: ' + esc(err.message)); }
   }
   $('#chatBtn').onclick = () => { box.hidden = !box.hidden; box.style.display = box.hidden ? 'none' : 'flex'; if (!log.children.length) say(HELP); $('#chatIn').focus(); };
   $('#chatSend').onclick = send;
