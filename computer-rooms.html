@@ -933,5 +933,75 @@ function renderData(){
 render();
 window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map'&&!V.zoom&&!V.edit) refresh(); });
 </script>
+<script>
+/* אחראי לכל תקלה + דוח לפי אחראי */
+(function(){
+  const WHO = ['קניגסופר','חיים אהרון','אני'], NONE = 'לא שויך';
+  function faults(id){
+    const d = S.data[id] || {}, r = roomOfComp(id); if (!r) return [];
+    const off = k => hasPcs(r) && d[pcKey(r)] === 2 && (k === 'network' || k === 'name');
+    const list = activeItems(id).filter(i => d[i.k] === 0 && !off(i.k)).map(i => ({k:i.k, t:i.s + ' לא תקין'}));
+    if ((d.note || '').trim()) list.push({k:'_note', t:d.note.trim()});
+    return list.map(f => ({...f, id, room:r.name + (r.sub ? ' · ' + r.sub : ''), who:(d.who || {})[f.k] || ''}));
+  }
+  function picker(f){
+    const other = f.who && !WHO.includes(f.who);
+    return `<div style="margin:4px 0;font-size:14px">${esc(f.t)} – מי מטפל: <select data-who="${esc(f.k)}" data-pc="${esc(f.id)}">
+      <option value="">${NONE}</option>${WHO.map(w => `<option ${w === f.who ? 'selected' : ''}>${w}</option>`).join('')}<option value="אחר" ${other ? 'selected' : ''}>אחר</option></select>
+      <input data-who="${esc(f.k)}" data-pc="${esc(f.id)}" placeholder="שם" value="${other && f.who !== 'אחר' ? esc(f.who) : ''}" ${other ? '' : 'hidden'}></div>`;
+  }
+  function setWho(el){
+    const d = rec(el.dataset.pc); d.who = d.who || {};
+    const v = el.tagName === 'INPUT' ? (el.value.trim() || 'אחר') : el.value;
+    if (v) d.who[el.dataset.who] = v; else delete d.who[el.dataset.who];
+    touch(el.dataset.pc);
+    if (el.tagName === 'SELECT'){ const inp = el.nextElementSibling; inp.hidden = v !== 'אחר'; inp.value = ''; if (!inp.hidden) inp.focus(); }
+  }
+  document.addEventListener('change', e => { if (e.target.dataset.who) { setWho(e.target); if (V.tab === 'issues' && e.target.value !== 'אחר') renderIssues(); } });
+
+  const allFaults = () => S.rooms.flatMap(r => r.comps.flatMap(p => faults(p.id)));
+  function report(kind, only){
+    const list = allFaults(), names = [...new Set(list.map(f => f.who || NONE))].filter(n => !only || n === only);
+    if (!names.length) return toast('אין תקלות לדוח');
+    const head = ['חדר','מחשב','תקלה','בוצע'], rows = n => list.filter(f => (f.who || NONE) === n).map(f => [f.room, f.id, f.t, '']);
+    const title = 'דוח תיקונים' + (only ? ' - ' + only : ' לפי אחראי');
+    if (kind === 'csv'){
+      const q = v => '"' + String(v).replace(/^([=+\-@])/, "'$1").replace(/"/g, '""') + '"';
+      const out = [['אחראי', ...head], ...names.flatMap(n => rows(n).map(r => [n, ...r]))].map(r => r.map(q).join(',')).join('\r\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + out], {type:'text/csv;charset=utf-8'}));
+      a.download = title + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+      return;
+    }
+    const w = window.open('', '_blank'); if (!w) return toast('יש לאפשר חלונות קופצים');
+    w.document.write(`<html dir="rtl" lang="he"><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Arial}table{width:100%;border-collapse:collapse}td,th{border:1px solid #999;padding:5px;text-align:right;white-space:pre-wrap}section+section{break-before:page}</style>${names.map(n => `<section><h2>דוח תיקונים – ${esc(n)}</h2><table><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows(n).map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></section>`).join('')}`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  }
+
+  const baseIssues = renderIssues;
+  renderIssues = function(){
+    baseIssues();
+    document.querySelectorAll('#main [data-open]').forEach(b => {
+      const text = b.closest('.li').children[1];
+      faults(b.dataset.open).forEach(f => text.insertAdjacentHTML('beforeend', picker(f)));
+    });
+    const names = [...new Set([...WHO, ...allFaults().map(f => f.who || NONE)])];
+    $('#main').firstElementChild.insertAdjacentHTML('afterend', `<div class="row" style="margin:8px 0"><b>דוח לפי אחראי:</b>
+      <select id="repWho"><option value="">כל האחראים</option>${names.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+      <button class="btn" id="repCsv">⬇ Excel</button><button class="btn" id="repPdf">⬇ PDF</button></div>`);
+    $('#repCsv').onclick = () => report('csv', $('#repWho').value);
+    $('#repPdf').onclick = () => report('pdf', $('#repWho').value);
+  };
+  /* גם בחלון המחשב עצמו */
+  const baseDlg = drawDlg;
+  drawDlg = function(){
+    baseDlg();
+    $('#dlgBody').insertAdjacentHTML('beforeend', `<div id="whoBox">${faults(curId).map(picker).join('')}</div>`);
+    const note = $('#dnote'), old = note.oninput;
+    note.oninput = e => { old(e); $('#whoBox').innerHTML = faults(curId).map(picker).join(''); };
+  };
+  if (V.tab === 'issues') renderIssues();
+})();
+</script>
 </body>
 </html>
