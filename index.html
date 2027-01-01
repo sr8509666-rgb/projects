@@ -1995,71 +1995,76 @@ applyLabels();
 (function(){
   const $q = s => document.querySelector(s);
   const mk = html => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
-  const LAB_DAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי'];
-  let labWeek = null; /* null = מערכת קבועה */
-  const lab = () => state.lab || (state.lab = {hours:['08:00','09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00'], base:{}, over:{}});
   const dayOf = (start, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return d; };
-  const sunday = () => { const t = today(); return dayOf(t, -t.getDay()); };
 
-  $q('#roomsBtn').after(mk('<button class="proj" id="labBtn">👩‍💻 מערכת לבורנטיות</button>'));
-
+  /* לבורנטיות בתוך כל יום במערכת השבועית */
+  const lab = () => {
+    const L = state.lab || (state.lab = {});
+    if (L.slots) return L;
+    /* העברת מה שהוזן בטבלה הקודמת */
+    L.slots = [];
+    const hours = L.hours || [];
+    for (let day = 0; day < 6; day++){
+      let prev = null;
+      hours.forEach((h, n) => {
+        const name = (L.base || {})[day + '|' + h];
+        if (!name){ prev = null; return; }
+        const to = hours[n+1] || '';
+        if (prev && prev.name === name) prev.to = to;
+        else L.slots.push(prev = {id:uid(), day, from:h, to, name, weekly:true, week:''});
+      });
+    }
+    Object.entries(L.over || {}).forEach(([k, name]) => {
+      const [iso, h] = k.split('|'), d = parseDate(iso);
+      L.slots.push({id:uid(), day:d.getDay(), from:h, to:hours[hours.indexOf(h)+1] || '', name:name || 'אין לבורנטית', weekly:false, change:true, week:isoDate(weekStart(d))});
+    });
+    return L;
+  };
+  const shown = (s, day) => s.day === day && (s.weekly ? s.week <= wk && !(s.skip || {})[wk] : s.week === wk);
   function renderLab(){
-    const L = lab();
-    const cell = (h, i) => {
-      const bk = i + '|' + h, base = L.base[bk] || '';
-      const ok = labWeek ? isoDate(dayOf(labWeek, i)) + '|' + h : null;
-      const changed = ok && ok in L.over;
-      return `<td style="padding:2px;border:1px solid #ccd;${changed ? 'background:#fff1b8;color:#222' : ''}"><input data-lab="${ok || bk}" data-base="${esc(base)}" value="${esc(changed ? L.over[ok] : base)}" title="${changed ? 'במקום: ' + esc(base || 'ריק') : ''}" style="width:100%;min-width:80px;border:0;background:transparent;color:inherit;font:inherit;text-align:center;padding:6px"></td>`;
-    };
-    $q('#main').innerHTML = `
-      <div class="topbar"><h2>מערכת לבורנטיות</h2><span class="saved" id="savedMsg">✓ נשמר</span></div>
-      <div class="toolbar">
-        <button class="btn ${labWeek ? '' : 'primary'}" data-labw="base">מערכת קבועה</button>
-        <button class="btn ${labWeek ? 'primary' : ''}" data-labw="now">שינויים וממלאות מקום לשבוע</button>
-        ${labWeek ? '<button class="btn" data-labw="-7">→ שבוע קודם</button><button class="btn" data-labw="7">שבוע הבא ←</button>' : ''}
-        <span style="flex:1"></span>
-        <button class="btn" data-labw="add">+ שעה</button>
-        <button class="btn" onclick="window.print()">הדפסה</button>
-      </div>
-      <p class="hint">${labWeek ? 'כתבי בתא את שם ממלאת המקום. השינוי חל רק על אותו תאריך ומסומן בצהוב. מחיקת התוכן = אין לבורנטית.' : 'כתבי בכל תא מי נמצאת בשעה הזו. לחיצה על שעה מאפשרת לשנות או למחוק אותה.'}</p>
-      <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
-        <tr><th>שעה</th>${LAB_DAYS.map((d, i) => `<th>${d}${labWeek ? `<br><small>${fmtDate(dayOf(labWeek, i))}</small>` : ''}</th>`).join('')}</tr>
-        ${L.hours.map((h, n) => `<tr><th><button class="btn small" data-labh="${n}">${esc(h)}</button></th>${LAB_DAYS.map((_, i) => cell(h, i)).join('')}</tr>`).join('')}
-      </table></div>`;
+    document.querySelectorAll('#main .wgrid .wday').forEach((col, day) => {
+      const hours = col.querySelector('.whours'); if (!hours || day === 6) return;
+      const list = lab().slots.filter(s => shown(s, day)).sort((a,b) => (a.from || '').localeCompare(b.from || ''));
+      hours.after(mk(`<div style="margin:6px 0;padding:6px;border:1px dashed #8a9bb5;border-radius:8px">
+        <div style="font-size:12px;font-weight:700">👩‍💻 לבורנטיות</div>
+        ${list.map(s => `<div data-slot="${s.id}" title="לחיצה לעריכה" style="cursor:pointer;margin:3px 0;padding:3px 6px;border-radius:6px;font-size:13px;${s.change ? 'background:#fff1b8;color:#222' : ''}">
+          <b dir="ltr">${esc(s.from)}${s.to ? '–' + esc(s.to) : ''}</b> ${esc(s.name)} ${s.weekly ? '🔁' : ''}${s.change ? ' <small>(שינוי)</small>' : ''}</div>`).join('')}
+        <button class="btn small" data-sladd="${day}">+ לבורנטית</button></div>`));
+    });
   }
-
+  function slotDialog(s, day){
+    const L = lab(), isNew = !s, week = wk;
+    s = s || {day, from:'', to:'', name:'', weekly:false, change:false};
+    const box = (n, on, text) => `<label style="display:block;margin-bottom:8px"><input type="checkbox" name="${n}" ${on ? 'checked' : ''}> ${text}</label>`;
+    dialog(`<h3>${isNew ? 'הוספת לבורנטית' : 'עריכת לבורנטית'} – יום ${WDAYS[s.day]}</h3>
+      <div class="grid" style="grid-template-columns:1fr 1fr">
+        <div class="field"><label>משעה</label><input type="time" name="lfrom" required value="${esc(s.from)}"></div>
+        <div class="field"><label>עד שעה</label><input type="time" name="lto" required value="${esc(s.to)}"></div></div>
+      <div class="field"><label>שם הלבורנטית</label><input name="lname" required value="${esc(s.name)}"></div>
+      ${box('lweekly', s.weekly, '🔁 קבוע (חוזר כל שבוע)')}
+      ${box('lchange', s.change, 'שינוי / ממלאת מקום (לשבוע המוצג בלבד)')}
+      ${isNew ? '' : box('ldel', false, s.weekly ? 'מחיקה מכל השבועות' : 'מחיקה')}`,
+    (f) => {
+      if (!isNew && f.ldel.checked){ L.slots = L.slots.filter(x => x !== s); return; }
+      const name = f.lname.value.trim(); if (!name) return false;
+      const data = {day:s.day, from:f.lfrom.value, to:f.lto.value, name};
+      const change = f.lchange.checked, weekly = f.lweekly.checked && !change;
+      if (!isNew && s.weekly && change){ /* הקביעות נשארת, רק השבוע הזה מוחלף */
+        (s.skip = s.skip || {})[week] = true;
+        L.slots.push({id:uid(), ...data, weekly:false, change:true, week});
+      } else if (isNew) L.slots.push({id:uid(), ...data, weekly, change, week});
+      else { if (weekly !== s.weekly) s.week = week; Object.assign(s, data, {weekly, change}); }
+    });
+  }
   document.addEventListener('click', e => {
-    if (e.target.closest('#labBtn')){ state.current = 'lab'; save(); render(); return; }
-    const w = e.target.closest('[data-labw]')?.dataset.labw, h = e.target.closest('[data-labh]')?.dataset.labh;
-    if (w === 'add'){ const v = (prompt('שעה או טווח שעות (למשל 17:00):') || '').trim().replace(/\|/g,''); if (v && !lab().hours.includes(v)){ lab().hours.push(v); save(); render(); } }
-    else if (w){ labWeek = w === 'base' ? null : w === 'now' ? sunday() : dayOf(labWeek, Number(w)); render(); }
-    if (h !== undefined){
-      const L = lab(), old = L.hours[h], v = prompt('שינוי השעה (להשאיר ריק כדי למחוק את השורה):', old);
-      if (v === null) return;
-      const nv = v.trim().replace(/\|/g,'');
-      if (!nv && !confirm('למחוק את שורת ' + old + '?')) return;
-      if (nv && nv !== old && L.hours.includes(nv)) return;
-      [L.base, L.over].forEach(m => Object.keys(m).forEach(k => { const [a, b] = k.split('|'); if (b !== old || nv === old) return; if (nv) m[a + '|' + nv] = m[k]; delete m[k]; }));
-      if (nv) L.hours[h] = nv; else L.hours.splice(h, 1);
-      save(); render();
-    }
+    const add = e.target.closest('[data-sladd]'), ed = e.target.closest('[data-slot]');
+    if (add) slotDialog(null, Number(add.dataset.sladd));
+    else if (ed) slotDialog(lab().slots.find(s => s.id === ed.dataset.slot));
   });
-
   document.addEventListener('input', e => {
-    const el = e.target;
-    if (el.dataset.lab){
-      const k = el.dataset.lab, v = el.value;
-      if (labWeek){
-        const diff = v.trim() !== el.dataset.base.trim();
-        if (diff) lab().over[k] = v; else delete lab().over[k];
-        el.parentElement.style.background = diff ? '#fff1b8' : ''; el.parentElement.style.color = diff ? '#222' : '';
-      } else if (v) lab().base[k] = v; else delete lab().base[k];
-      save();
-    }
-    if (el.dataset.ms){
-      const m = (proj().milestones || []).find(x => x.id === el.dataset.ms);
-      if (m){ m[el.dataset.f] = el.value; save(); }
-    }
+    const el = e.target; if (!el.dataset.ms) return;
+    const m = (proj().milestones || []).find(x => x.id === el.dataset.ms);
+    if (m){ m[el.dataset.f] = el.value; save(); }
   });
 
   /* תאריכי משנה */
@@ -2140,9 +2145,10 @@ applyLabels();
 
   const baseRender = render;
   render = function(){
-    $q('#labBtn').classList.toggle('active', state.current === 'lab');
-    if (state.current === 'lab'){ renderSidebar(); applyTheme(); renderLab(); return; }
+    if (state.current === 'lab') state.current = 'weekly';
+    const y = window.scrollY;
     baseRender(); milestones(); calendarMarks(); exportBar();
+    if (state.current === 'weekly'){ renderLab(); window.scrollTo(0, y); }
   };
   document.addEventListener('change', e => { if (e.target.id === 'calProj') setTimeout(render, 0); });
   render();
