@@ -947,6 +947,12 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
       const f = list.find(y => y.k === i.k);
       if (f) f.t += ': ' + x; else list.push({k:i.k, t:i.s + ': ' + x});
     });
+    /* כשיש הערה – כל מה שבמחשב מופיע בשורה אחת, עם אחראי אחד */
+    const noted = list.some(f => f.k === '_note' || String((d.x || {})[f.k] || '').trim());
+    if (noted && list.length > 1){
+      const keys = list.map(f => f.k), first = keys.find(k => (d.who || {})[k]);
+      return [{k:keys.join(','), t:list.map(f => f.t).join(' · '), id, room:r.name + (r.sub ? ' · ' + r.sub : ''), who:first ? d.who[first] : ''}];
+    }
     return list.map(f => ({...f, id, room:r.name + (r.sub ? ' · ' + r.sub : ''), who:(d.who || {})[f.k] || ''}));
   }
   function picker(f){
@@ -958,7 +964,7 @@ window.addEventListener('resize',()=>{ if(V.tab==='rooms'&&V.room&&V.mode==='map
   function setWho(el){
     const d = rec(el.dataset.pc); d.who = d.who || {};
     const v = el.tagName === 'INPUT' ? (el.value.trim() || 'אחר') : el.value;
-    if (v) d.who[el.dataset.who] = v; else delete d.who[el.dataset.who];
+    el.dataset.who.split(',').forEach(k => { if (v) d.who[k] = v; else delete d.who[k]; });
     touch(el.dataset.pc);
     if (el.tagName === 'SELECT'){ const inp = el.nextElementSibling; inp.hidden = v !== 'אחר'; inp.value = ''; if (!inp.hidden) inp.focus(); }
   }
